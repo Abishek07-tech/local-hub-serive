@@ -27,3 +27,4 @@ INSERT INTO roles (name) VALUES
     ('OWNER'),
     ('PROFESSIONAL'),
     ('ADMIN');
+

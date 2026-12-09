@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Local Living & Service Hub — Current Architecture",
+    "output": ".archify/architecture-local-hub-20261203-155600/local-hub-architecture.html",
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "Browser / User",
+      "sublabel": "Localhost"
+    },
+    {
+      "id": "frontend",
+      "type": "frontend",
+      "label": "Next.js Frontend",
+      "sublabel": "Port 3000 • App Router"
+    },
+    {
+      "id": "backend",
+      "type": "backend",
+      "label": "Spring Boot Backend",
+      "sublabel": "Port 8080 • Java 21"
+    },
+    {
+      "id": "flyway",
+      "type": "backend",
+      "label": "Flyway Migrations",
+      "sublabel": "V1__create_initial_schema.sql"
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL (local_hub)",
+      "sublabel": "Port 5432 • roles, users, user_roles"
+    }
+  ],
+  "connections": [
+    {
+      "id": "user-to-frontend",
+      "from": "user",
+      "to": "frontend",
+      "label": "HTTP :3000",
+      "variant": "emphasis"
+    },
+    {
+      "id": "frontend-to-backend",
+      "from": "frontend",
+      "to": "backend",
+      "label": "REST API (Planned)",
+      "variant": "dashed"
+    },
+    {
+      "id": "backend-to-flyway",
+      "from": "backend",
+      "to": "flyway",
+      "label": "Startup Migrate"
+    },
+    {
+      "id": "flyway-to-postgres",
+      "from": "flyway",
+      "to": "postgres",
+      "label": "DDL & Seed"
+    },
+    {
+      "id": "backend-to-postgres",
+      "from": "backend",
+      "to": "postgres",
+      "label": "JDBC / HikariCP",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Frontend (Next.js 16)",
+      "items": [
+        "App Router + TypeScript strict mode",
+        "Tailwind CSS v4 @theme tokens",
+        "Not yet calling backend REST APIs"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Backend & Database",
+      "items": [
+        "Spring Boot 4.2.0 on Java 21",
+        "Flyway applies V1 schema before Hibernate validates",
+        "PostgreSQL 18.6 connected via HikariCP"
+      ]
+    }
+  ]
+}
+

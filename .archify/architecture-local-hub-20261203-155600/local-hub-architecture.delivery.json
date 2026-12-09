@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "20d28e4d-06c8-49e0-a1fa-10940ac40c2f",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/home/abishek/Learning-Hub/Projects/Local-hub&service/local-living-hub/.archify/architecture-local-hub-20261203-155600/candidate.json",
+  "output": "/home/abishek/Learning-Hub/Projects/Local-hub&service/local-living-hub/.archify/architecture-local-hub-20261203-155600/local-hub-architecture.html",
+  "specification": {
+    "sha256": "aab4d4029faed2d3407a748edf9d22ae6884e1b405b0ffc9367c543612b56d75",
+    "bytes": 2305
+  },
+  "artifact": {
+    "sha256": "6f772128cf455e6030027fb367efe541871fb949b5238ac5c4fc6d8c6d06c20f",
+    "bytes": 935733
+  }
+}

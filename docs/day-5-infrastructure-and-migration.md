@@ -17,3 +17,4 @@ This document records the **Day 5** infrastructure, environment variable, and Fl
 
 - **Flyway Migration & Spring Boot Startup:** **Passed** — `flyway_schema_history` created, `V1__create_initial_schema.sql` applied in `0.008s` (`now at version v1`), `Tomcat started on port 8080`, `Started BackendApplication in 2.464 seconds`.
 - **Note on Docker:** `docker` CLI is not installed in the current environment, so `docker compose up -d` was not executed; `docker-compose.yml` is ready for use once Docker is installed.
+

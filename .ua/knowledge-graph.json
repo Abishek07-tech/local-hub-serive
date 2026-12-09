@@ -1,0 +1,149 @@
+{
+  "version": "1.0.0",
+  "project": {
+    "name": "local-living-hub",
+    "languages": ["typescript", "java", "sql"],
+    "frameworks": ["Next.js", "React", "Spring Boot", "Flyway"],
+    "description": "Local Living & Service Hub (Days 1-5 Foundation): Next.js 16 TypeScript frontend, Spring Boot 4.2 Java 21 backend, Flyway migrations, and PostgreSQL local_hub database.",
+    "analyzedAt": "2026-12-03T16:31:00+05:30",
+    "gitCommitHash": "7a49722"
+  },
+  "nodes": [
+    {
+      "id": "frontend-app",
+      "type": "module",
+      "name": "Next.js Frontend",
+      "filePath": "frontend/src/app",
+      "language": "typescript",
+      "summary": "Next.js 16 App Router with TypeScript strict mode and Tailwind CSS v4 @theme tokens.",
+      "layer": "frontend",
+      "tags": ["nextjs", "react", "typescript"]
+    },
+    {
+      "id": "frontend-layout",
+      "type": "file",
+      "name": "RootLayout",
+      "filePath": "frontend/src/app/layout.tsx",
+      "language": "typescript",
+      "summary": "Root HTML/body layout importing globals.css.",
+      "layer": "frontend",
+      "tags": ["layout"]
+    },
+    {
+      "id": "frontend-public-home",
+      "type": "file",
+      "name": "PublicHomePage",
+      "filePath": "frontend/src/app/(public)/page.tsx",
+      "language": "typescript",
+      "summary": "Public landing page placeholder.",
+      "layer": "frontend",
+      "tags": ["page"]
+    },
+    {
+      "id": "backend-app",
+      "type": "module",
+      "name": "Spring Boot Backend",
+      "filePath": "backend/src/main/java/com/localhub/BackendApplication.java",
+      "language": "java",
+      "summary": "Spring Boot 4.2.0 modular monolith entry point on Java 21.",
+      "layer": "backend",
+      "tags": ["spring-boot", "java"]
+    },
+    {
+      "id": "backend-config",
+      "type": "config",
+      "name": "application.properties",
+      "filePath": "backend/src/main/resources/application.properties",
+      "language": "properties",
+      "summary": "Configures port 8080, PostgreSQL datasource via env vars, Flyway, and Hibernate validate.",
+      "layer": "config",
+      "tags": ["config", "postgresql", "flyway"]
+    },
+    {
+      "id": "flyway-v1",
+      "type": "file",
+      "name": "V1__create_initial_schema.sql",
+      "filePath": "backend/src/main/resources/db/migration/V1__create_initial_schema.sql",
+      "language": "sql",
+      "summary": "Creates roles, users, and user_roles tables and seeds CUSTOMER, OWNER, PROFESSIONAL, ADMIN.",
+      "layer": "data",
+      "tags": ["flyway", "postgresql", "sql"]
+    },
+    {
+      "id": "docker-compose",
+      "type": "config",
+      "name": "docker-compose.yml",
+      "filePath": "docker-compose.yml",
+      "language": "yaml",
+      "summary": "Defines postgres:16-alpine service with persistent volume and healthcheck.",
+      "layer": "infra",
+      "tags": ["docker", "postgresql"]
+    }
+  ],
+  "edges": [
+    {
+      "source": "frontend-layout",
+      "target": "frontend-app",
+      "type": "contains",
+      "direction": "forward"
+    },
+    {
+      "source": "frontend-public-home",
+      "target": "frontend-app",
+      "type": "contains",
+      "direction": "forward"
+    },
+    {
+      "source": "backend-app",
+      "target": "backend-config",
+      "type": "reads",
+      "direction": "forward"
+    },
+    {
+      "source": "backend-app",
+      "target": "flyway-v1",
+      "type": "executes",
+      "direction": "forward"
+    }
+  ],
+  "layers": [
+    {
+      "id": "frontend",
+      "name": "Frontend",
+      "description": "Next.js 16 App Router UI",
+      "nodeIds": ["frontend-app", "frontend-layout", "frontend-public-home"]
+    },
+    {
+      "id": "backend",
+      "name": "Backend",
+      "description": "Spring Boot 4.2 Java 21 API",
+      "nodeIds": ["backend-app"]
+    },
+    {
+      "id": "data",
+      "name": "Database & Migrations",
+      "description": "PostgreSQL & Flyway",
+      "nodeIds": ["flyway-v1"]
+    },
+    {
+      "id": "config",
+      "name": "Configuration",
+      "description": "Application & Infra Config",
+      "nodeIds": ["backend-config", "docker-compose"]
+    }
+  ],
+  "tour": [
+    {
+      "order": 1,
+      "title": "Next.js Frontend",
+      "description": "Entry point for the web UI on port 3000.",
+      "nodeIds": ["frontend-app", "frontend-layout", "frontend-public-home"]
+    },
+    {
+      "order": 2,
+      "title": "Spring Boot & PostgreSQL",
+      "description": "Backend on port 8080 runs Flyway V1 migration on PostgreSQL local_hub.",
+      "nodeIds": ["backend-app", "backend-config", "flyway-v1"]
+    }
+  ]
+}
