@@ -7,12 +7,15 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { propertyService } from "@/services/propertyService";
+import { rentalService } from "@/services/rentalService";
 import { ListingItem } from "@/types/property";
 
 function PropertyDetailContent() {
   const params = useParams<{ id: string }>();
   const [listing, setListing] = useState<ListingItem | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [enquiryText, setEnquiryText] = useState("");
+  const [enquiryStatus, setEnquiryStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (!params?.id) return;
@@ -99,9 +102,36 @@ function PropertyDetailContent() {
           </dl>
         </div>
 
-        <div className="mt-6 flex gap-3">
-          <Button>Send Enquiry</Button>
-          <Button variant="outline">Request Visit</Button>
+        <div className="mt-6 border-t border-border pt-6">
+          <h2 className="text-lg font-semibold text-foreground">Send Enquiry</h2>
+          {enquiryStatus && <p className="mt-2 text-sm text-primary">{enquiryStatus}</p>}
+          <div className="mt-3 flex gap-3">
+            <input
+              type="text"
+              value={enquiryText}
+              onChange={(e) => setEnquiryText(e.target.value)}
+              placeholder="Ask about availability or schedule a visit..."
+              className="flex-1 rounded-lg border border-border bg-surface px-3.5 py-2 text-sm"
+            />
+            <Button
+              onClick={() => {
+                if (!enquiryText.trim()) return;
+                void rentalService
+                  .submitEnquiry(listing.id, enquiryText)
+                  .then(() => {
+                    setEnquiryText("");
+                    setEnquiryStatus("Enquiry sent with preserved cost snapshot!");
+                  })
+                  .catch((err) => {
+                    setEnquiryStatus(
+                      err instanceof Error ? err.message : "Please log in as a Customer to enquire."
+                    );
+                  });
+              }}
+            >
+              Send Enquiry
+            </Button>
+          </div>
         </div>
       </Card>
     </main>
