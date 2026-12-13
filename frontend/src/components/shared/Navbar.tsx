@@ -28,8 +28,8 @@ export function Navbar() {
             <Link href="/properties" className="hover:text-foreground transition-colors">
               Find a Place
             </Link>
-            <Link href="/listings" className="hover:text-foreground transition-colors">
-              Listings
+            <Link href="/services" className="hover:text-foreground transition-colors">
+              Find a Professional
             </Link>
           </nav>
         </div>
