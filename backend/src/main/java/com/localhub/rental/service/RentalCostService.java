@@ -1,5 +1,6 @@
 package com.localhub.rental.service;
 
+import com.localhub.audit.service.AuditService;
 import com.localhub.common.ResourceNotFoundException;
 import com.localhub.listing.entity.Listing;
 import com.localhub.listing.repository.ListingRepository;
@@ -21,13 +22,16 @@ public class RentalCostService {
 
     private final RentalCostVersionRepository costVersionRepository;
     private final ListingRepository listingRepository;
+    private final AuditService auditService;
 
     public RentalCostService(
             RentalCostVersionRepository costVersionRepository,
-            ListingRepository listingRepository
+            ListingRepository listingRepository,
+            AuditService auditService
     ) {
         this.costVersionRepository = costVersionRepository;
         this.listingRepository = listingRepository;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -82,7 +86,9 @@ public class RentalCostService {
         listing.setBrokerage(brokerage);
         listingRepository.save(listing);
 
-        return RentalCostResponse.from(costVersionRepository.save(version));
+        RentalCostVersion saved = costVersionRepository.save(version);
+        auditService.log(ownerEmail, "RENTAL_COST_UPDATED", "LISTING", listingId, "version=" + nextVersion);
+        return RentalCostResponse.from(saved);
     }
 
     @Transactional(readOnly = true)

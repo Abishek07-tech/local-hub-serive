@@ -1,5 +1,6 @@
 package com.localhub.listing.service;
 
+import com.localhub.audit.service.AuditService;
 import com.localhub.common.ResourceNotFoundException;
 import com.localhub.listing.dto.ListingRequest;
 import com.localhub.listing.dto.ListingResponse;
@@ -23,10 +24,16 @@ public class ListingService {
 
     private final ListingRepository listingRepository;
     private final PropertyRepository propertyRepository;
+    private final AuditService auditService;
 
-    public ListingService(ListingRepository listingRepository, PropertyRepository propertyRepository) {
+    public ListingService(
+            ListingRepository listingRepository,
+            PropertyRepository propertyRepository,
+            AuditService auditService
+    ) {
         this.listingRepository = listingRepository;
         this.propertyRepository = propertyRepository;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -53,7 +60,9 @@ public class ListingService {
             listing.setStatus("DRAFT");
         }
 
-        return ListingResponse.from(listingRepository.save(listing));
+        Listing saved = listingRepository.save(listing);
+        auditService.log(ownerEmail, "LISTING_CREATED", "LISTING", saved.getId(), "status=" + saved.getStatus());
+        return ListingResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -102,7 +111,9 @@ public class ListingService {
             listing.setLastConfirmedAt(now);
         }
 
-        return ListingResponse.from(listingRepository.save(listing));
+        Listing saved = listingRepository.save(listing);
+        auditService.log(ownerEmail, "LISTING_STATUS_CHANGED", "LISTING", saved.getId(), "status=" + normalized);
+        return ListingResponse.from(saved);
     }
 }
 
