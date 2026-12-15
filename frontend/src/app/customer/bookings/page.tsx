@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { serviceApi } from "@/services/serviceApi";
 import { transactionApi } from "@/services/transactionApi";
+import { recordsApi } from "@/services/recordsApi";
 import { BookingItem } from "@/types/service";
 import { JobItem, QuotationItem } from "@/types/transaction";
 
@@ -154,9 +155,16 @@ export default function CustomerBookingsPage() {
                 Provider: {j.professionalName} • Agreed Total: ₹{j.agreedTotal}
               </p>
               {j.status === "COMPLETED" && (
-                <div className="mt-4">
+                <div className="mt-4 flex flex-wrap gap-2">
                   <Button size="sm" onClick={() => void handleCloseJob(j.id)}>
                     Confirm &amp; Close Job
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void recordsApi.submitReview(j.id, 5, "Great service!")}
+                  >
+                    Leave 5★ Review
                   </Button>
                 </div>
               )}
