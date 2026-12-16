@@ -41,7 +41,10 @@ public class DocumentController {
         User uploader = userRepository.findByEmail(auth.getName())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        String key = UUID.randomUUID() + "_" + (file.getOriginalFilename() != null ? file.getOriginalFilename() : "file");
+        String originalName = file.getOriginalFilename() != null
+                ? Path.of(file.getOriginalFilename()).getFileName().toString()
+                : "file";
+        String key = UUID.randomUUID() + "_" + originalName;
         Path uploadDir = Path.of("uploads");
         Files.createDirectories(uploadDir);
         Files.write(uploadDir.resolve(key), file.getBytes());
@@ -49,7 +52,7 @@ public class DocumentController {
         DocumentRecord doc = new DocumentRecord();
         doc.setEntityType(entityType.trim().toUpperCase());
         doc.setEntityId(entityId);
-        doc.setFileName(file.getOriginalFilename() != null ? file.getOriginalFilename() : key);
+        doc.setFileName(originalName);
         doc.setContentType(file.getContentType() != null ? file.getContentType() : "application/octet-stream");
         doc.setFileSize(file.getSize());
         doc.setStorageKey(key);

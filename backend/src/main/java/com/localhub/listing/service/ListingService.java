@@ -67,7 +67,7 @@ public class ListingService {
 
     @Transactional(readOnly = true)
     public List<ListingResponse> searchPublic(Long locationId, BigDecimal maxRent, Integer bedrooms, String propertyType) {
-        String normalizedType = (propertyType == null || propertyType.isBlank()) ? null : propertyType.trim();
+        String normalizedType = (propertyType == null || propertyType.isBlank()) ? null : propertyType.trim().toUpperCase();
         return listingRepository.searchAvailable(locationId, maxRent, bedrooms, normalizedType)
                 .stream()
                 .map(ListingResponse::from)

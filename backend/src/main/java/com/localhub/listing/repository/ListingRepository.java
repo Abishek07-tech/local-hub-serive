@@ -18,7 +18,7 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
               AND (:locationId IS NULL OR l.property.location.id = :locationId)
               AND (:maxRent IS NULL OR l.monthlyRent <= :maxRent)
               AND (:bedrooms IS NULL OR l.property.bedrooms = :bedrooms)
-              AND (:propertyType IS NULL OR UPPER(l.property.propertyType) = UPPER(:propertyType))
+              AND (:propertyType IS NULL OR l.property.propertyType = :propertyType)
             ORDER BY l.publishedAt DESC, l.createdAt DESC
             """)
     List<Listing> searchAvailable(
