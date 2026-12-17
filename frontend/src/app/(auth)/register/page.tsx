@@ -16,7 +16,8 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"CUSTOMER" | "OWNER" | "PROFESSIONAL">("CUSTOMER");
+  const [role, setRole] = useState<"CUSTOMER" | "OWNER" | "PROFESSIONAL" | "OTHER">("CUSTOMER");
+  const [customRole, setCustomRole] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -31,7 +32,7 @@ export default function RegisterPage() {
         email,
         phone: phone || undefined,
         password,
-        role,
+        role: role === "OTHER" ? "CUSTOMER" : role,
       });
       router.push("/login?registered=true");
     } catch (err) {
@@ -96,14 +97,28 @@ export default function RegisterPage() {
             <select
               id="role"
               value={role}
-              onChange={(e) => setRole(e.target.value as "CUSTOMER" | "OWNER" | "PROFESSIONAL")}
+              onChange={(e) =>
+                setRole(e.target.value as "CUSTOMER" | "OWNER" | "PROFESSIONAL" | "OTHER")
+              }
               className="w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
             >
               <option value="CUSTOMER">Home Seeker / Customer</option>
               <option value="OWNER">Property Owner / Landlord</option>
               <option value="PROFESSIONAL">Service Professional</option>
+              <option value="OTHER">Other (Custom)</option>
             </select>
           </div>
+
+          {role === "OTHER" && (
+            <Input
+              id="customRole"
+              label="Specify Your Account Type"
+              required
+              value={customRole}
+              onChange={(e) => setCustomRole(e.target.value)}
+              placeholder="e.g. Tenant, Broker, Facility Manager"
+            />
+          )}
 
           <Button type="submit" className="w-full" disabled={isSubmitting}>
             {isSubmitting ? "Creating account..." : "Create Account"}

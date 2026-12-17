@@ -24,18 +24,10 @@ export function Navbar() {
             </span>
             <span>Local Living Hub</span>
           </Link>
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-muted">
-            <Link href="/properties" className="hover:text-foreground transition-colors">
-              Find a Place
-            </Link>
-            <Link href="/services" className="hover:text-foreground transition-colors">
-              Find a Professional
-            </Link>
-          </nav>
         </div>
 
         <div className="flex items-center gap-3">
-          {user ? (
+          {user && (
             <>
               <Link href={getDashboardPath()}>
                 <Button variant="outline" size="sm">
@@ -45,19 +37,6 @@ export function Navbar() {
               <Button variant="ghost" size="sm" onClick={handleLogout}>
                 Sign Out
               </Button>
-            </>
-          ) : (
-            <>
-              <Link href="/login">
-                <Button variant="ghost" size="sm">
-                  Log In
-                </Button>
-              </Link>
-              <Link href="/register">
-                <Button variant="primary" size="sm">
-                  Get Started
-                </Button>
-              </Link>
             </>
           )}
         </div>
