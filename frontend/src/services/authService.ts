@@ -26,5 +26,16 @@ export const authService = {
     });
     return res.data;
   },
+
+  async addRole(basicToken: string, role: "CUSTOMER" | "OWNER" | "PROFESSIONAL"): Promise<UserProfile> {
+    const res = await apiFetch<UserProfile>("/users/me/roles", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basicToken}`,
+      },
+      body: JSON.stringify({ role }),
+    });
+    return res.data;
+  },
 };
 

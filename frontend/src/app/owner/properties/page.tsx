@@ -26,6 +26,8 @@ export default function OwnerPropertiesPage() {
   const [bedrooms, setBedrooms] = useState("2");
   const [addressLine, setAddressLine] = useState("");
   const [description, setDescription] = useState("");
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [propertyPhotos, setPropertyPhotos] = useState<Record<number, string>>({});
   const [message, setMessage] = useState<string | null>(null);
 
   const loadData = async () => {
@@ -71,7 +73,7 @@ export default function OwnerPropertiesPage() {
     e.preventDefault();
     setMessage(null);
     try {
-      await propertyService.createProperty({
+      const created = await propertyService.createProperty({
         locationId: Number(locationId),
         title,
         propertyType,
@@ -79,9 +81,13 @@ export default function OwnerPropertiesPage() {
         addressLine,
         description: description || undefined,
       });
+      if (photoPreview) {
+        setPropertyPhotos((prev) => ({ ...prev, [created.id]: photoPreview }));
+      }
       setTitle("");
       setAddressLine("");
       setDescription("");
+      setPhotoPreview(null);
       setMessage("Property created successfully.");
       await loadData();
     } catch (err) {
@@ -154,6 +160,31 @@ export default function OwnerPropertiesPage() {
               placeholder="Covered parking, 24/7 water, near PSG Tech"
             />
           </div>
+          <div className="sm:col-span-2 space-y-2">
+            <label className="block text-sm font-medium text-foreground">
+              Home Photo (Optional)
+            </label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => setPhotoPreview(reader.result as string);
+                reader.readAsDataURL(file);
+              }}
+              className="block w-full text-sm text-muted file:mr-4 file:rounded-lg file:border-0 file:bg-primary/10 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary hover:file:bg-primary/20"
+            />
+            {photoPreview && (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={photoPreview}
+                alt="Property preview"
+                className="h-40 w-full rounded-lg border border-border object-cover sm:w-64"
+              />
+            )}
+          </div>
           <div className="sm:col-span-2">
             <Button type="submit">Save Property</Button>
           </div>
@@ -162,14 +193,28 @@ export default function OwnerPropertiesPage() {
 
       <div className="grid gap-4 md:grid-cols-2">
         {properties.map((p) => (
-          <Card key={p.id}>
-            <div className="flex items-center justify-between">
-              <Badge variant="primary">{p.propertyType}</Badge>
-              <span className="text-xs text-muted">{p.locality}, {p.city}</span>
+          <Card key={p.id} className="overflow-hidden p-0">
+            {propertyPhotos[p.id] ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={propertyPhotos[p.id]}
+                alt={p.title}
+                className="h-44 w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-36 w-full items-center justify-center bg-slate-100 text-xs font-medium text-muted">
+                No Home Photo Added
+              </div>
+            )}
+            <div className="p-5">
+              <div className="flex items-center justify-between">
+                <Badge variant="primary">{p.propertyType}</Badge>
+                <span className="text-xs text-muted">{p.locality}, {p.city}</span>
+              </div>
+              <h3 className="mt-2 text-lg font-semibold text-foreground">{p.title}</h3>
+              <p className="mt-1 text-sm text-muted">{p.addressLine}</p>
+              <p className="mt-2 text-xs text-muted">{p.bedrooms} BHK</p>
             </div>
-            <h3 className="mt-2 text-lg font-semibold text-foreground">{p.title}</h3>
-            <p className="mt-1 text-sm text-muted">{p.addressLine}</p>
-            <p className="mt-2 text-xs text-muted">{p.bedrooms} BHK</p>
           </Card>
         ))}
       </div>

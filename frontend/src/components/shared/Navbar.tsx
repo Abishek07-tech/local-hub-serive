@@ -6,12 +6,17 @@ import { useAuth } from "@/providers/AuthProvider";
 import { Button } from "@/components/ui/Button";
 
 export function Navbar() {
-  const { user, logout, getDashboardPath } = useAuth();
+  const { user, logout, switchOrAddRole, getDashboardPath } = useAuth();
   const router = useRouter();
 
   const handleLogout = () => {
     logout();
     router.push("/login");
+  };
+
+  const handleRoleSwitch = async (role: "CUSTOMER" | "OWNER" | "PROFESSIONAL") => {
+    await switchOrAddRole(role);
+    router.push(getDashboardPath([role]));
   };
 
   return (
@@ -29,6 +34,23 @@ export function Navbar() {
         <div className="flex items-center gap-3">
           {user && (
             <>
+              <select
+                aria-label="Switch Role"
+                defaultValue=""
+                onChange={(e) => {
+                  const val = e.target.value as "CUSTOMER" | "OWNER" | "PROFESSIONAL" | "";
+                  if (val) void handleRoleSwitch(val);
+                  e.target.value = "";
+                }}
+                className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground"
+              >
+                <option value="" disabled>
+                  Switch / Add Role
+                </option>
+                <option value="CUSTOMER">Customer</option>
+                <option value="OWNER">Owner</option>
+                <option value="PROFESSIONAL">Professional</option>
+              </select>
               <Link href={getDashboardPath()}>
                 <Button variant="outline" size="sm">
                   Dashboard

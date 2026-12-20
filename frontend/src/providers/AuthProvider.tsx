@@ -9,6 +9,7 @@ interface AuthContextValue {
   isLoading: boolean;
   login: (payload: LoginPayload) => Promise<UserProfile>;
   register: (payload: RegisterPayload) => Promise<UserProfile>;
+  switchOrAddRole: (role: "CUSTOMER" | "OWNER" | "PROFESSIONAL") => Promise<UserProfile>;
   logout: () => void;
   getDashboardPath: (roles?: UserRole[]) => string;
 }
@@ -48,6 +49,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return authService.register(payload);
   };
 
+  const switchOrAddRole = async (role: "CUSTOMER" | "OWNER" | "PROFESSIONAL"): Promise<UserProfile> => {
+    const token = localStorage.getItem(STORAGE_TOKEN_KEY);
+    if (!token) throw new Error("Not authenticated");
+    if (user && user.roles.includes(role)) {
+      return user;
+    }
+    const updated = await authService.addRole(token, role);
+    localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(updated));
+    setUser(updated);
+    return updated;
+  };
+
   const logout = () => {
     localStorage.removeItem(STORAGE_USER_KEY);
     localStorage.removeItem(STORAGE_TOKEN_KEY);
@@ -62,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, logout, getDashboardPath }}>
+    <AuthContext.Provider value={{ user, isLoading, login, register, switchOrAddRole, logout, getDashboardPath }}>
       {children}
     </AuthContext.Provider>
   );
