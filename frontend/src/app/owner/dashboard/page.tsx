@@ -11,10 +11,10 @@ import { rentalService } from "@/services/rentalService";
 const OWNER_NAV = [
   { label: "Overview", href: "/owner/dashboard" },
   { label: "Properties", href: "/owner/properties" },
-  { label: "Listings", href: "/owner/listings" },
-  { label: "Rental Costs", href: "/owner/rental-costs" },
-  { label: "Enquiries", href: "/owner/enquiries" },
   { label: "Home Passport", href: "/owner/passport" },
+  { label: "Notes & Media", href: "/owner/notes" },
+  { label: "Rent & Payments", href: "/owner/payments" },
+  { label: "Lease Tracker", href: "/owner/leases" },
 ];
 
 interface PhotoItem {
@@ -30,6 +30,7 @@ interface TenantPayment {
   phone: string;
   propertyTitle: string;
   moveInDate: string;
+  leaseDaysLeft: number;
   monthlyAmount: number;
   depositAmount: number;
   paidThisMonth: boolean;
@@ -56,6 +57,7 @@ export default function OwnerDashboardPage() {
       phone: "+91 98765 43210",
       propertyTitle: "2BHK Flat in Peelamedu",
       moveInDate: "2026-08-01",
+      leaseDaysLeft: 220,
       monthlyAmount: 14000,
       depositAmount: 50000,
       paidThisMonth: true,
@@ -67,12 +69,24 @@ export default function OwnerDashboardPage() {
       phone: "+91 98422 11223",
       propertyTitle: "1BHK Studio in Saravanampatti",
       moveInDate: "2026-10-15",
+      leaseDaysLeft: 42,
       monthlyAmount: 9500,
       depositAmount: 30000,
       paidThisMonth: false,
     },
   ]);
   const [selectedTenant, setSelectedTenant] = useState<TenantPayment | null>(null);
+  const [ownerNotes] = useState<
+    { id: number; title: string; content: string; mediaName?: string; createdAt: string }[]
+  >(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = localStorage.getItem("localhub_owner_notes");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
 
   useEffect(() => {
     let active = true;
@@ -92,7 +106,14 @@ export default function OwnerDashboardPage() {
         // Handled gracefully
       }
     })();
-    return () => {
+    const collectedAmount = tenantPayments
+    .filter((t) => t.paidThisMonth)
+    .reduce((sum, t) => sum + t.monthlyAmount, 0);
+  const pendingAmount = tenantPayments
+    .filter((t) => !t.paidThisMonth)
+    .reduce((sum, t) => sum + t.monthlyAmount, 0);
+
+  return () => {
       active = false;
     };
   }, []);
@@ -118,32 +139,57 @@ export default function OwnerDashboardPage() {
     );
   };
 
+  const collectedAmount = tenantPayments
+    .filter((t) => t.paidThisMonth)
+    .reduce((sum, t) => sum + t.monthlyAmount, 0);
+  const pendingAmount = tenantPayments
+    .filter((t) => !t.paidThisMonth)
+    .reduce((sum, t) => sum + t.monthlyAmount, 0);
+
   return (
     <DashboardShell title="Owner Dashboard" requiredRole="OWNER" navItems={OWNER_NAV}>
       {/* Top Metrics */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <p className="text-sm text-muted">Total Properties</p>
-          <p className="mt-1 text-3xl font-bold text-foreground">{propertyCount}</p>
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="p-5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+            Total Properties
+          </p>
+          <p className="mt-2 text-2xl font-bold tracking-tight text-foreground">
+            {propertyCount}
+          </p>
         </Card>
-        <Card>
-          <p className="text-sm text-muted">Active Listings</p>
-          <p className="mt-1 text-3xl font-bold text-primary">{activeListingCount}</p>
+        <Card className="p-5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+            Active Listings
+          </p>
+          <p className="mt-2 text-2xl font-bold tracking-tight text-primary">
+            {activeListingCount}
+          </p>
         </Card>
-        <Card>
-          <p className="text-sm text-muted">Pending Enquiries</p>
-          <p className="mt-1 text-3xl font-bold text-warning">{pendingEnquiryCount}</p>
+        <Card className="p-5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+            Pending Enquiries
+          </p>
+          <p className="mt-2 text-2xl font-bold tracking-tight text-warning">
+            {pendingEnquiryCount}
+          </p>
         </Card>
-        <Card>
-          <p className="text-sm text-muted">Members Viewed Home</p>
-          <p className="mt-1 text-3xl font-bold text-success">{profileViewsCount}</p>
+        <Card className="p-5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+            Members Viewed Home
+          </p>
+          <p className="mt-2 text-2xl font-bold tracking-tight text-success">
+            {profileViewsCount}
+          </p>
         </Card>
       </div>
 
       {/* Photo Order & Cover Picker */}
-      <Card>
-        <h2 className="text-lg font-semibold text-foreground">Photo Order &amp; Cover Picker</h2>
-        <p className="mt-1 text-sm text-muted">
+      <Card className="p-6">
+        <h2 className="text-base font-semibold tracking-tight text-foreground">
+          Photo Order &amp; Cover Picker
+        </h2>
+        <p className="mt-1 text-xs text-muted">
           Reorder photos using arrows or set the best photo as your Cover image.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -195,45 +241,136 @@ export default function OwnerDashboardPage() {
         </div>
       </Card>
 
-      {/* Rental Persons & Monthly Payment Status */}
-      <Card>
-        <h2 className="text-lg font-semibold text-foreground">
-          Rental Persons &amp; Monthly Payments
+      {/* Owner Notes & Uploaded Media */}
+      <Card className="p-6">
+        <h2 className="text-base font-semibold tracking-tight text-foreground">
+          Owner Notes &amp; Uploaded Videos
         </h2>
-        <p className="mt-1 text-sm text-muted">
-          Track tenant names, monthly rent amount, and whether this month&apos;s rent is paid.
+        <p className="mt-1 text-xs text-muted">
+          Notes and media added from the Notes &amp; Media section.
         </p>
-        <div className="mt-4 space-y-3">
-          {tenantPayments.map((t) => (
-            <div
-              key={t.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4"
-            >
-              <button
-                type="button"
-                onClick={() => setSelectedTenant(t)}
-                className="cursor-pointer text-left hover:underline"
-              >
-                <p className="text-sm font-semibold text-primary">{t.tenantName}</p>
-                <p className="text-xs text-muted">{t.propertyTitle}</p>
-              </button>
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-bold text-foreground">₹{t.monthlyAmount}/mo</span>
-                <Badge variant={t.paidThisMonth ? "success" : "warning"}>
-                  {t.paidThisMonth ? "Paid" : "Pending"}
-                </Badge>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => togglePayment(t.id)}
-                >
-                  {t.paidThisMonth ? "Mark Pending" : "Mark Paid"}
-                </Button>
+        {ownerNotes.length === 0 ? (
+          <p className="mt-4 text-sm text-muted">No notes or videos uploaded yet.</p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {ownerNotes.map((n) => (
+              <div key={n.id} className="rounded-xl border border-border p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-foreground">{n.title}</p>
+                  <Badge variant="default">{n.createdAt}</Badge>
+                </div>
+                {n.content && <p className="mt-1.5 text-sm text-muted">{n.content}</p>}
+                {n.mediaName && (
+                  <p className="mt-2 text-xs font-medium text-primary">
+                    Attached: {n.mediaName}
+                  </p>
+                )}
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {/* Rental Persons & Monthly Payment Status */}
+      <Card className="p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold tracking-tight text-foreground">
+              Rental Persons &amp; Monthly Payments
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Click any tenant name to view full details, or toggle this month&apos;s payment status.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 text-xs font-semibold">
+            <span className="rounded-lg bg-emerald-50 px-3 py-1.5 text-success">
+              Collected: ₹{collectedAmount}
+            </span>
+            <span className="rounded-lg bg-amber-50 px-3 py-1.5 text-warning">
+              Pending: ₹{pendingAmount}
+            </span>
+          </div>
         </div>
+        <div className="mt-4 space-y-3">
+          {tenantPayments.map((t) => {
+            const cleanPhone = t.phone.replace(/\D/g, "");
+            const waText = encodeURIComponent(
+              `Hi ${t.tenantName}, friendly reminder for your ₹${t.monthlyAmount} monthly rent for ${t.propertyTitle}.`
+            );
+            return (
+              <div
+                key={t.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4"
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedTenant(t)}
+                  className="cursor-pointer text-left hover:underline"
+                >
+                  <p className="text-sm font-semibold text-primary">{t.tenantName}</p>
+                  <p className="text-xs text-muted">{t.propertyTitle}</p>
+                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Badge variant={t.leaseDaysLeft <= 45 ? "warning" : "default"}>
+                    {t.leaseDaysLeft} days left
+                  </Badge>
+                  <span className="text-sm font-bold text-foreground">₹{t.monthlyAmount}/mo</span>
+                  <Badge variant={t.paidThisMonth ? "success" : "warning"}>
+                    {t.paidThisMonth ? "Paid" : "Pending"}
+                  </Badge>
+                  {!t.paidThisMonth && (
+                    <a
+                      href={`https://wa.me/${cleanPhone}?text=${waText}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/5"
+                    >
+                      Remind (WhatsApp)
+                    </a>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => togglePayment(t.id)}
+                  >
+                    {t.paidThisMonth ? "Mark Pending" : "Mark Paid"}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+
+      {/* Owner Notes & Uploaded Media */}
+      <Card className="p-6">
+        <h2 className="text-base font-semibold tracking-tight text-foreground">
+          Owner Notes &amp; Uploaded Videos
+        </h2>
+        <p className="mt-1 text-xs text-muted">
+          Notes and media added from the Notes &amp; Media section.
+        </p>
+        {ownerNotes.length === 0 ? (
+          <p className="mt-4 text-sm text-muted">No notes or videos uploaded yet.</p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {ownerNotes.map((n) => (
+              <div key={n.id} className="rounded-xl border border-border p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-foreground">{n.title}</p>
+                  <Badge variant="default">{n.createdAt}</Badge>
+                </div>
+                {n.content && <p className="mt-1.5 text-sm text-muted">{n.content}</p>}
+                {n.mediaName && (
+                  <p className="mt-2 text-xs font-medium text-primary">
+                    Attached: {n.mediaName}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </Card>
       {/* Client / Tenant Profile Detail Modal */}
       {selectedTenant && (
