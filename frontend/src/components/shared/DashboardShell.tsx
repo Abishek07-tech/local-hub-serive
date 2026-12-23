@@ -20,21 +20,22 @@ interface DashboardShellProps {
 }
 
 export function DashboardShell({ title, requiredRole, navItems, children }: DashboardShellProps) {
-  const { user, isLoading, getDashboardPath } = useAuth();
+  const { user, activeRole, isLoading, getDashboardPath } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const hasAccess = Boolean(user && (user.roles.includes(requiredRole) || activeRole === requiredRole));
 
   useEffect(() => {
     if (!isLoading) {
       if (!user) {
         router.replace("/login");
-      } else if (!user.roles.includes(requiredRole)) {
+      } else if (!hasAccess) {
         router.replace(getDashboardPath(user.roles));
       }
     }
-  }, [user, isLoading, requiredRole, router, getDashboardPath]);
+  }, [user, isLoading, hasAccess, router, getDashboardPath]);
 
-  if (isLoading || !user || !user.roles.includes(requiredRole)) {
+  if (isLoading || !user || !hasAccess) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center text-sm text-muted">
         Loading dashboard...
@@ -50,11 +51,7 @@ export function DashboardShell({ title, requiredRole, navItems, children }: Dash
             <p className="text-sm font-semibold text-foreground">{user.fullName}</p>
             <p className="text-xs text-muted">{user.email}</p>
             <div className="mt-2 flex flex-wrap gap-1">
-              {user.roles.map((r) => (
-                <Badge key={r} variant="primary">
-                  {r}
-                </Badge>
-              ))}
+              <Badge variant="primary">{requiredRole}</Badge>
             </div>
           </div>
           <nav className="space-y-1">

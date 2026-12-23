@@ -21,11 +21,7 @@ export default function PublicHomePage() {
 
   const handleChoice = (targetPath: string) => {
     setShowChoiceModal(false);
-    if (user) {
-      router.push(targetPath);
-    } else {
-      router.push("/login");
-    }
+    router.push(targetPath);
   };
 
   return (
@@ -125,18 +121,18 @@ export default function PublicHomePage() {
           <div className="w-full max-w-4xl rounded-2xl border border-[#DEE2F3] bg-white p-8 shadow-xl">
             <h2 className="text-2xl font-bold text-[#101B45]">What would you like to do?</h2>
             <p className="mt-1.5 text-base text-[#424654]">
-              Choose an option below to continue to login.
+              Explore available places, homes, and trusted local services.
             </p>
 
-            <div className="mt-6 grid gap-5 sm:grid-cols-3">
+            <div className="mt-6 grid gap-5 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => handleChoice("/properties")}
                 className="flex cursor-pointer flex-col items-start rounded-xl border border-[#DEE2F3] bg-[#F8FAFF] p-6 text-left transition-colors hover:border-[#1260D8] hover:bg-[#EAF2FF]"
               >
-                <span className="text-lg font-bold text-[#101B45]">Find a Place</span>
+                <span className="text-lg font-bold text-[#101B45]">Find a Place &amp; Home</span>
                 <span className="mt-2 text-sm leading-relaxed text-[#424654]">
-                  Search verified rental properties
+                  Browse available places, clear pricing, galleries, floor plans, and direct owner contacts
                 </span>
               </button>
 
@@ -147,18 +143,7 @@ export default function PublicHomePage() {
               >
                 <span className="text-lg font-bold text-[#101B45]">Find a Professional</span>
                 <span className="mt-2 text-sm leading-relaxed text-[#424654]">
-                  Book local technicians &amp; pros
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleChoice("/owner/passport")}
-                className="flex cursor-pointer flex-col items-start rounded-xl border border-[#DEE2F3] bg-[#F8FAFF] p-6 text-left transition-colors hover:border-[#1260D8] hover:bg-[#EAF2FF]"
-              >
-                <span className="text-lg font-bold text-[#101B45]">Manage Your Living</span>
-                <span className="mt-2 text-sm leading-relaxed text-[#424654]">
-                  Digital Home Passport &amp; repairs
+                  Book local technicians &amp; home service experts
                 </span>
               </button>
             </div>

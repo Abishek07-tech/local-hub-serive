@@ -1,145 +1,408 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
-import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { CustomerAwareShell } from "@/components/shared/CustomerAwareShell";
 import { propertyService } from "@/services/propertyService";
-import { ListingItem, LocationItem } from "@/types/property";
+import {
+  MOCK_HOMES,
+  HomeDetail,
+  enrichListing,
+  formatINR,
+  getShortlistedIds,
+  toggleShortlistId,
+} from "@/data/mockHomes";
 
 export default function PropertiesPage() {
-  const [listings, setListings] = useState<ListingItem[]>([]);
-  const [locations, setLocations] = useState<LocationItem[]>([]);
-  const [locationId, setLocationId] = useState("");
-  const [maxRent, setMaxRent] = useState("");
-  const [bedrooms, setBedrooms] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
-
-  const loadListings = async (filters = { locationId, maxRent, bedrooms }) => {
-    setIsLoading(true);
-    try {
-      const data = await propertyService.searchPublicListings(filters);
-      setListings(data);
-    } catch {
-      setListings([]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const [homes, setHomes] = useState<HomeDetail[]>(MOCK_HOMES);
+  const [selectedLocality, setSelectedLocality] = useState<string>("All");
+  const [purposeFilter, setPurposeFilter] = useState<"ALL" | "RENT" | "SALE">("ALL");
+  const [bhkFilter, setBhkFilter] = useState<string>("ALL");
+  const [furnishingFilter, setFurnishingFilter] = useState<string>("ALL");
+  const [shortlistedIds, setShortlistedIds] = useState<number[]>([]);
+  const [compareIds, setCompareIds] = useState<number[]>([]);
+  const [showCompareModal, setShowCompareModal] = useState(false);
 
   useEffect(() => {
+    setShortlistedIds(getShortlistedIds());
     void (async () => {
       try {
-        const [locs, initialListings] = await Promise.all([
-          propertyService.getLocations(),
-          propertyService.searchPublicListings({}),
-        ]);
-        setLocations(locs);
-        setListings(initialListings);
+        const apiListings = await propertyService.searchPublicListings({});
+        if (apiListings.length > 0) {
+          setHomes(apiListings.map(enrichListing));
+        }
       } catch {
-        // Backend may be offline during static preview
-      } finally {
-        setIsLoading(false);
+        // Keep MOCK_HOMES as seamless preview data
       }
     })();
   }, []);
 
-  const handleSearch = (e: FormEvent) => {
-    e.preventDefault();
-    void loadListings({ locationId, maxRent, bedrooms });
+  const localities = useMemo(() => {
+    const unique = Array.from(new Set(homes.map((h) => h.locality)));
+    return ["All", ...unique];
+  }, [homes]);
+
+  const filteredHomes = useMemo(() => {
+    return homes.filter((h) => {
+      if (selectedLocality !== "All" && h.locality !== selectedLocality) return false;
+      if (purposeFilter !== "ALL" && h.listingPurpose !== purposeFilter) return false;
+      if (bhkFilter !== "ALL" && String(h.bedrooms) !== bhkFilter) return false;
+      if (furnishingFilter !== "ALL" && h.furnishing !== furnishingFilter) return false;
+      return true;
+    });
+  }, [homes, selectedLocality, purposeFilter, bhkFilter, furnishingFilter]);
+
+  const compareHomes = useMemo(
+    () => homes.filter((h) => compareIds.includes(h.id)),
+    [homes, compareIds]
+  );
+
+  const handleToggleShortlist = (id: number) => {
+    setShortlistedIds(toggleShortlistId(id));
+  };
+
+  const handleToggleCompare = (id: number) => {
+    setCompareIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : prev.length < 3 ? [...prev, id] : prev
+    );
   };
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-foreground">Discover Properties</h1>
-        <p className="mt-1 text-sm text-muted">
-          Explore rental homes in Coimbatore with transparent upfront cost breakdowns.
-        </p>
+    <CustomerAwareShell title="Available Places & Homes">
+      <div className="space-y-6 pb-20">
+      {/* Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <span className="inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+            Zero Brokerage • Direct Owner Verified
+          </span>
+          <h1 className="mt-2 text-3xl font-bold text-foreground">
+            Available Places &amp; Homes
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            Choose a locality and home to view full pricing breakdown, room photos, floor plan, rules, map, and direct contact.
+          </p>
+        </div>
+        {shortlistedIds.length > 0 && (
+          <div className="text-sm font-medium text-foreground">
+            ♥ Shortlisted: <span className="text-primary">{shortlistedIds.length}</span>
+          </div>
+        )}
       </div>
 
-      <Card className="mb-8">
-        <form onSubmit={handleSearch} className="grid gap-4 sm:grid-cols-4">
+      {/* Place / Locality Pills */}
+      <div className="mt-6 flex flex-wrap gap-2">
+        {localities.map((loc) => {
+          const active = selectedLocality === loc;
+          return (
+            <button
+              key={loc}
+              type="button"
+              onClick={() => setSelectedLocality(loc)}
+              className={`cursor-pointer rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${
+                active
+                  ? "border-primary bg-primary text-white"
+                  : "border-border bg-surface text-foreground hover:border-primary/50"
+              }`}
+            >
+              {loc === "All" ? "All Places" : loc}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Filters */}
+      <Card className="mt-5">
+        <div className="grid gap-3 sm:grid-cols-4">
           <select
-            value={locationId}
-            onChange={(e) => setLocationId(e.target.value)}
-            className="w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm"
+            aria-label="Purpose"
+            value={purposeFilter}
+            onChange={(e) => setPurposeFilter(e.target.value as "ALL" | "RENT" | "SALE")}
+            className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground"
           >
-            <option value="">All Coimbatore Localities</option>
-            {locations.map((loc) => (
-              <option key={loc.id} value={loc.id}>
-                {loc.locality}
-              </option>
-            ))}
+            <option value="ALL">Rent &amp; Sale</option>
+            <option value="RENT">Monthly Rent</option>
+            <option value="SALE">For Sale</option>
           </select>
-          <Input
-            placeholder="Max Monthly Rent (₹)"
-            type="number"
-            value={maxRent}
-            onChange={(e) => setMaxRent(e.target.value)}
-          />
-          <Input
-            placeholder="Bedrooms (e.g. 2)"
-            type="number"
-            min={0}
-            value={bedrooms}
-            onChange={(e) => setBedrooms(e.target.value)}
-          />
-          <Button type="submit" className="w-full">
-            Search Properties
+
+          <select
+            aria-label="Bedrooms"
+            value={bhkFilter}
+            onChange={(e) => setBhkFilter(e.target.value)}
+            className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground"
+          >
+            <option value="ALL">All BHKs</option>
+            <option value="1">1 BHK</option>
+            <option value="2">2 BHK</option>
+            <option value="3">3 BHK</option>
+          </select>
+
+          <select
+            aria-label="Furnishing"
+            value={furnishingFilter}
+            onChange={(e) => setFurnishingFilter(e.target.value)}
+            className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground"
+          >
+            <option value="ALL">Any Furnishing</option>
+            <option value="Unfurnished">Unfurnished</option>
+            <option value="Semi-furnished">Semi-furnished</option>
+            <option value="Fully furnished">Fully furnished</option>
+          </select>
+
+          <Button
+            variant="outline"
+            onClick={() => {
+              setSelectedLocality("All");
+              setPurposeFilter("ALL");
+              setBhkFilter("ALL");
+              setFurnishingFilter("ALL");
+            }}
+          >
+            Reset Filters
           </Button>
-        </form>
+        </div>
       </Card>
 
-      {isLoading ? (
-        <p className="text-sm text-muted">Loading available properties...</p>
-      ) : listings.length === 0 ? (
-        <Card>
+      {/* Homes Grid */}
+      {filteredHomes.length === 0 ? (
+        <Card className="mt-6">
           <p className="text-sm text-muted">
-            No available listings match your filters right now.
+            No homes match your selected filters. Try another locality or reset filters.
           </p>
         </Card>
       ) : (
-        <div className="grid gap-6 md:grid-cols-3">
-          {listings.map((l) => (
-            <Card key={l.id} className="flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between">
-                  <Badge variant="success">{l.status}</Badge>
-                  <span className="text-xs text-muted">{l.locality}, {l.city}</span>
+        <div className="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          {filteredHomes.map((h) => {
+            const isShortlisted = shortlistedIds.includes(h.id);
+            const isCompared = compareIds.includes(h.id);
+            return (
+              <Card key={h.id} className="flex h-full flex-col justify-between overflow-hidden p-0">
+                <div className="flex flex-1 flex-col">
+                  {/* Preview Banner */}
+                  <div
+                    className="relative flex aspect-[4/3] w-full flex-col justify-between p-4 text-white"
+                    style={{
+                      background: `linear-gradient(135deg, ${h.photos[0].colorFrom}, ${h.photos[0].colorTo})`,
+                    }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        <Badge variant={h.listingPurpose === "RENT" ? "primary" : "warning"}>
+                          {h.listingPurpose === "RENT" ? "Monthly Rent" : "For Sale"}
+                        </Badge>
+                        {h.zeroBrokerage && (
+                          <Badge variant="success">Zero Brokerage</Badge>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleShortlist(h.id)}
+                        aria-label={isShortlisted ? "Remove from shortlist" : "Save to shortlist"}
+                        className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/90 text-sm shadow-sm transition hover:bg-white"
+                      >
+                        <span className={isShortlisted ? "text-red-500" : "text-slate-500"}>
+                          {isShortlisted ? "♥" : "♡"}
+                        </span>
+                      </button>
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-white/90">
+                        {h.locality}, {h.city}
+                      </p>
+                      <p className="text-xl font-bold leading-tight">
+                        {formatINR(h.monthlyRent)}
+                        {h.listingPurpose === "RENT" ? (
+                          <span className="text-xs font-normal text-white/85"> / mo</span>
+                        ) : (
+                          <span className="text-xs font-normal text-white/85"> total</span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Body */}
+                  <div className="flex flex-1 flex-col justify-between p-4">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-emerald-700">
+                        {h.directOwnerVerified && <span>✓ Verified Owner</span>}
+                        <span className="text-muted">• {h.availabilityDate}</span>
+                      </div>
+                      <h2 className="mt-1.5 line-clamp-2 min-h-[2.75rem] text-base font-semibold leading-snug text-foreground">
+                        {h.title}
+                      </h2>
+                      <p className="mt-1 text-xs text-muted">
+                        {h.bedrooms} BHK • {h.bathrooms} Bath • {h.furnishing} • {h.carpetAreaSqFt} sq.ft.
+                      </p>
+                    </div>
+
+                    <dl className="mt-3 space-y-1 rounded-lg bg-slate-50 p-2.5 text-xs">
+                      <div className="flex justify-between">
+                        <dt className="text-muted">Deposit</dt>
+                        <dd className="font-semibold text-foreground">
+                          {formatINR(h.deposit)} {h.depositRefundable ? "(Ref.)" : ""}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between">
+                        <dt className="text-muted">Maintenance</dt>
+                        <dd className="font-semibold text-foreground">{formatINR(h.maintenance)}/mo</dd>
+                      </div>
+                      <div className="flex justify-between">
+                        <dt className="text-muted">Electricity</dt>
+                        <dd className="font-medium text-foreground">Govt. TNEB</dd>
+                      </div>
+                    </dl>
+                  </div>
                 </div>
-                <h2 className="mt-3 text-lg font-semibold text-foreground">{l.title}</h2>
-                <p className="mt-1 text-xs text-muted">
-                  {l.bedrooms} BHK • {l.propertyType}
-                </p>
-                <dl className="mt-4 space-y-1 text-sm">
-                  <div className="flex justify-between">
-                    <dt className="text-muted">Monthly Rent</dt>
-                    <dd className="font-medium text-foreground">₹{l.monthlyRent}</dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-muted">Maintenance</dt>
-                    <dd className="font-medium text-foreground">₹{l.maintenance}</dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-muted">Security Deposit</dt>
-                    <dd className="font-medium text-foreground">₹{l.deposit}</dd>
-                  </div>
-                </dl>
-              </div>
-              <div className="mt-6">
-                <Link href={`/properties/${l.id}`}>
-                  <Button variant="outline" className="w-full">
-                    View Cost Breakdown
-                  </Button>
-                </Link>
-              </div>
-            </Card>
-          ))}
+
+                {/* Actions */}
+                <div className="flex items-center gap-2 border-t border-border px-4 py-3">
+                  <Link href={`/properties/${h.id}`} className="flex-1">
+                    <Button className="w-full" size="sm">
+                      View Details
+                    </Button>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleCompare(h.id)}
+                    className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                      isCompared
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border text-muted hover:text-foreground"
+                    }`}
+                  >
+                    {isCompared ? "Added" : "Compare"}
+                  </button>
+                </div>
+              </Card>
+            );
+          })}
         </div>
       )}
-    </main>
+
+      {/* Floating Compare Bar */}
+      {compareIds.length > 0 && (
+        <div className="fixed inset-x-0 bottom-4 z-40 mx-auto flex max-w-2xl items-center justify-between gap-4 rounded-2xl border border-border bg-surface px-5 py-3 shadow-xl">
+          <p className="text-sm font-medium text-foreground">
+            {compareIds.length} home{compareIds.length > 1 ? "s" : ""} selected to compare (max 3)
+          </p>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setCompareIds([])}>
+              Clear
+            </Button>
+            <Button
+              size="sm"
+              disabled={compareIds.length < 2}
+              onClick={() => setShowCompareModal(true)}
+            >
+              Compare Side-by-Side
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Side-by-Side Compare Modal */}
+      {showCompareModal && compareHomes.length >= 2 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="max-h-[90vh] w-full max-w-5xl overflow-auto rounded-2xl border border-border bg-surface p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border pb-4">
+              <h2 className="text-xl font-bold text-foreground">Side-by-Side Home Comparison</h2>
+              <button
+                type="button"
+                onClick={() => setShowCompareModal(false)}
+                className="cursor-pointer rounded-lg px-3 py-1 text-sm font-medium text-muted hover:bg-slate-100 hover:text-foreground"
+              >
+                Close
+              </button>
+            </div>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[600px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="py-2 pr-4 font-medium text-muted">Feature</th>
+                    {compareHomes.map((h) => (
+                      <th key={h.id} className="py-2 px-3 font-semibold text-foreground">
+                        {h.title}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  <tr>
+                    <td className="py-2.5 pr-4 text-muted">Locality</td>
+                    {compareHomes.map((h) => (
+                      <td key={h.id} className="px-3 py-2.5">{h.locality}</td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 pr-4 text-muted">Price</td>
+                    {compareHomes.map((h) => (
+                      <td key={h.id} className="px-3 py-2.5 font-semibold text-primary">
+                        {formatINR(h.monthlyRent)} {h.listingPurpose === "RENT" ? "/mo" : "(Sale)"}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 pr-4 text-muted">Deposit</td>
+                    {compareHomes.map((h) => (
+                      <td key={h.id} className="px-3 py-2.5">
+                        {formatINR(h.deposit)} {h.depositRefundable ? "(Refundable)" : ""}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 pr-4 text-muted">Maintenance</td>
+                    {compareHomes.map((h) => (
+                      <td key={h.id} className="px-3 py-2.5">{formatINR(h.maintenance)}/mo</td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 pr-4 text-muted">Configuration</td>
+                    {compareHomes.map((h) => (
+                      <td key={h.id} className="px-3 py-2.5">
+                        {h.bedrooms} BHK • {h.bathrooms} Bath • {h.furnishing}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 pr-4 text-muted">Carpet / Built-up Area</td>
+                    {compareHomes.map((h) => (
+                      <td key={h.id} className="px-3 py-2.5">
+                        {h.carpetAreaSqFt} / {h.builtUpAreaSqFt} sq.ft.
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 pr-4 text-muted">Floor &amp; Lift</td>
+                    {compareHomes.map((h) => (
+                      <td key={h.id} className="px-3 py-2.5">
+                        {h.floorNumber} of {h.totalFloors} • Lift: {h.hasLift ? "Yes" : "No"}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 pr-4 text-muted">Water &amp; Parking</td>
+                    {compareHomes.map((h) => (
+                      <td key={h.id} className="px-3 py-2.5">
+                        {h.waterSupply} • 4W: {h.parkingFourWheeler}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 pr-4 text-muted">Preferred Tenants</td>
+                    {compareHomes.map((h) => (
+                      <td key={h.id} className="px-3 py-2.5">{h.preferredTenants.join(", ")}</td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+      </div>
+    </CustomerAwareShell>
   );
 }

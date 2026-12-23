@@ -10,13 +10,7 @@ import { transactionApi } from "@/services/transactionApi";
 import { recordsApi } from "@/services/recordsApi";
 import { BookingItem } from "@/types/service";
 import { JobItem, QuotationItem } from "@/types/transaction";
-
-const CUSTOMER_NAV = [
-  { label: "Overview", href: "/customer/dashboard" },
-  { label: "Enquiries", href: "/customer/enquiries" },
-  { label: "Bookings", href: "/customer/bookings" },
-  { label: "Profile", href: "/customer/profile" },
-];
+import { CUSTOMER_NAV } from "@/data/customerNav";
 
 export default function CustomerBookingsPage() {
   const [bookings, setBookings] = useState<BookingItem[]>([]);

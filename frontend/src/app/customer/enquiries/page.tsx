@@ -6,13 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { rentalService } from "@/services/rentalService";
 import { EnquiryItem } from "@/types/rental";
-
-const CUSTOMER_NAV = [
-  { label: "Overview", href: "/customer/dashboard" },
-  { label: "Enquiries", href: "/customer/enquiries" },
-  { label: "Bookings", href: "/customer/bookings" },
-  { label: "Profile", href: "/customer/profile" },
-];
+import { CUSTOMER_NAV } from "@/data/customerNav";
 
 export default function CustomerEnquiriesPage() {
   const [enquiries, setEnquiries] = useState<EnquiryItem[]>([]);
