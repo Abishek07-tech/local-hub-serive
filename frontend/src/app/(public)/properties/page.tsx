@@ -25,9 +25,17 @@ export default function PropertiesPage() {
   const [shortlistedIds, setShortlistedIds] = useState<number[]>([]);
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
+  const [savedAlerts, setSavedAlerts] = useState<string[]>([]);
+  const [alertSavedMsg, setAlertSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setShortlistedIds(getShortlistedIds());
+    try {
+      const raw = window.localStorage.getItem("llh_saved_alerts");
+      if (raw) setSavedAlerts(JSON.parse(raw) as string[]);
+    } catch {
+      // ignore
+    }
     void (async () => {
       try {
         const apiListings = await propertyService.searchPublicListings({});
@@ -39,6 +47,37 @@ export default function PropertiesPage() {
       }
     })();
   }, []);
+
+  const handleSaveAlert = () => {
+    const label = [
+      selectedLocality === "All" ? "All Places" : selectedLocality,
+      purposeFilter === "ALL" ? "Rent & Sale" : purposeFilter === "RENT" ? "Rent" : "Sale",
+      bhkFilter === "ALL" ? "Any BHK" : `${bhkFilter} BHK`,
+      furnishingFilter === "ALL" ? "Any Furnishing" : furnishingFilter,
+    ].join(" • ");
+    if (savedAlerts.includes(label)) {
+      setAlertSavedMsg("This search alert is already saved.");
+      return;
+    }
+    const next = [label, ...savedAlerts].slice(0, 5);
+    setSavedAlerts(next);
+    try {
+      window.localStorage.setItem("llh_saved_alerts", JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    setAlertSavedMsg(`Saved alert: ${label}`);
+  };
+
+  const handleRemoveAlert = (label: string) => {
+    const next = savedAlerts.filter((a) => a !== label);
+    setSavedAlerts(next);
+    try {
+      window.localStorage.setItem("llh_saved_alerts", JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
 
   const localities = useMemo(() => {
     const unique = Array.from(new Set(homes.map((h) => h.locality)));
@@ -159,11 +198,38 @@ export default function PropertiesPage() {
               setPurposeFilter("ALL");
               setBhkFilter("ALL");
               setFurnishingFilter("ALL");
+              setAlertSavedMsg(null);
             }}
           >
             Reset Filters
           </Button>
         </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {savedAlerts.map((alert) => (
+              <span
+                key={alert}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
+              >
+                🔔 {alert}
+                <button
+                  type="button"
+                  onClick={() => handleRemoveAlert(alert)}
+                  className="cursor-pointer text-primary/70 hover:text-primary"
+                  aria-label={`Remove alert ${alert}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+          <Button size="sm" variant="outline" onClick={handleSaveAlert}>
+            🔔 Save Search Alert
+          </Button>
+        </div>
+        {alertSavedMsg && (
+          <p className="mt-2 text-xs font-medium text-emerald-700">{alertSavedMsg}</p>
+        )}
       </Card>
 
       {/* Homes Grid */}
