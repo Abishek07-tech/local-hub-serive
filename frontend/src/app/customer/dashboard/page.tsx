@@ -93,7 +93,13 @@ export default function CustomerDashboardPage() {
 
   const handleQuickSearch = (e: FormEvent) => {
     e.preventDefault();
-    router.push("/properties");
+    const params = new URLSearchParams();
+    if (location) params.set("locality", location);
+    if (budget) params.set("budget", budget);
+    if (bhk) params.set("bhk", bhk);
+    if (tenantType) params.set("tenantType", tenantType);
+    const qs = params.toString();
+    router.push(qs ? `/properties?${qs}` : "/properties");
   };
 
   return (

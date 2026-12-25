@@ -11,6 +11,7 @@ import com.localhub.user.entity.User;
 import com.localhub.user.repository.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -49,6 +50,15 @@ public class DisputeController {
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found"));
         User user = userRepository.findByEmail(auth.getName())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        String callerEmail = auth.getName();
+        String customerEmail = job.getBooking().getCustomer().getEmail();
+        String professionalEmail = job.getBooking().getProfessional().getUser().getEmail();
+        boolean isAdmin = auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        if (!isAdmin && !callerEmail.equals(customerEmail) && !callerEmail.equals(professionalEmail)) {
+            throw new AccessDeniedException("You are not authorized to raise a dispute for this job");
+        }
 
         Dispute dispute = new Dispute();
         dispute.setJob(job);

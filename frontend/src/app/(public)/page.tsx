@@ -1,13 +1,25 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useAuth } from "@/providers/AuthProvider";
+
+const COIMBATORE_LOCALITIES = [
+  "RS Puram",
+  "Peelamedu",
+  "Saibaba Colony",
+  "Saravanampatti",
+  "Gandhipuram",
+  "Race Course",
+  "Vadavalli",
+];
 
 export default function PublicHomePage() {
   const { user, getDashboardPath } = useAuth();
   const router = useRouter();
   const [showChoiceModal, setShowChoiceModal] = useState(false);
+  const [searchMode, setSearchMode] = useState<"RENT" | "SERVICES">("RENT");
+  const [selectedLocality, setSelectedLocality] = useState("");
 
   useEffect(() => {
     if (user) {
@@ -22,6 +34,19 @@ export default function PublicHomePage() {
   const handleChoice = (targetPath: string) => {
     setShowChoiceModal(false);
     router.push(targetPath);
+  };
+
+  const handleHeroSearch = (e: FormEvent) => {
+    e.preventDefault();
+    if (searchMode === "SERVICES") {
+      router.push("/services");
+      return;
+    }
+    const params = new URLSearchParams();
+    if (selectedLocality) params.set("locality", selectedLocality);
+    params.set("purpose", "RENT");
+    const qs = params.toString();
+    router.push(qs ? `/properties?${qs}` : "/properties");
   };
 
   return (
@@ -48,13 +73,65 @@ export default function PublicHomePage() {
               all in one place.
             </p>
 
-            <div className="pt-2">
+            <form
+              onSubmit={handleHeroSearch}
+              className="mt-2 w-full max-w-2xl rounded-2xl border border-[#DEE2F3] bg-white p-3 shadow-sm"
+            >
+              <div className="mb-2.5 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSearchMode("RENT")}
+                  className={`cursor-pointer rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+                    searchMode === "RENT"
+                      ? "bg-[#1260D8] text-white"
+                      : "bg-[#F8FAFF] text-[#424654] hover:bg-[#EAF2FF]"
+                  }`}
+                >
+                  Rent a Home
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSearchMode("SERVICES")}
+                  className={`cursor-pointer rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+                    searchMode === "SERVICES"
+                      ? "bg-[#1260D8] text-white"
+                      : "bg-[#F8FAFF] text-[#424654] hover:bg-[#EAF2FF]"
+                  }`}
+                >
+                  Book Services
+                </button>
+              </div>
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <select
+                  aria-label="Coimbatore Locality"
+                  value={selectedLocality}
+                  onChange={(e) => setSelectedLocality(e.target.value)}
+                  className="flex-1 rounded-lg border border-[#DEE2F3] bg-[#F8FAFF] px-3.5 py-2.5 text-sm text-[#101B45] focus:border-[#1260D8] focus:outline-none"
+                >
+                  <option value="">All Coimbatore Localities</option>
+                  {COIMBATORE_LOCALITIES.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {loc}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#1260D8] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#001945]"
+                >
+                  <span>{searchMode === "RENT" ? "Search Homes" : "Find Professionals"}</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </form>
+
+            <div className="pt-1">
               <button
                 type="button"
                 onClick={() => setShowChoiceModal(true)}
-                className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#1260D8] px-7 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#001945]"
+                className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-[#1260D8] hover:underline"
               >
-                <span>Get Started</span>
+                <span>Or explore all options</span>
                 <span aria-hidden="true">→</span>
               </button>
             </div>

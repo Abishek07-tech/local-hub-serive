@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -16,12 +17,24 @@ import {
   toggleShortlistId,
 } from "@/data/mockHomes";
 
-export default function PropertiesPage() {
+function PropertiesContent() {
+  const searchParams = useSearchParams();
+  const initialLocality = searchParams.get("locality") || "All";
+  const initialPurposeRaw = (searchParams.get("purpose") || "ALL").toUpperCase();
+  const initialPurpose: "ALL" | "RENT" | "SALE" =
+    initialPurposeRaw === "RENT" || initialPurposeRaw === "SALE" ? initialPurposeRaw : "ALL";
+  const initialBhk = searchParams.get("bhk") || "ALL";
+  const initialFurnishing = searchParams.get("furnishing") || "ALL";
+  const initialBudget = searchParams.get("budget") || "";
+  const initialTenantType = searchParams.get("tenantType") || "";
+
   const [homes, setHomes] = useState<HomeDetail[]>(MOCK_HOMES);
-  const [selectedLocality, setSelectedLocality] = useState<string>("All");
-  const [purposeFilter, setPurposeFilter] = useState<"ALL" | "RENT" | "SALE">("ALL");
-  const [bhkFilter, setBhkFilter] = useState<string>("ALL");
-  const [furnishingFilter, setFurnishingFilter] = useState<string>("ALL");
+  const [selectedLocality, setSelectedLocality] = useState<string>(initialLocality);
+  const [purposeFilter, setPurposeFilter] = useState<"ALL" | "RENT" | "SALE">(initialPurpose);
+  const [bhkFilter, setBhkFilter] = useState<string>(initialBhk);
+  const [furnishingFilter, setFurnishingFilter] = useState<string>(initialFurnishing);
+  const [budgetFilter, setBudgetFilter] = useState<string>(initialBudget);
+  const [tenantTypeFilter, setTenantTypeFilter] = useState<string>(initialTenantType);
   const [shortlistedIds, setShortlistedIds] = useState<number[]>([]);
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
@@ -85,14 +98,22 @@ export default function PropertiesPage() {
   }, [homes]);
 
   const filteredHomes = useMemo(() => {
+    const maxBudget = budgetFilter ? Number(budgetFilter) : null;
     return homes.filter((h) => {
       if (selectedLocality !== "All" && h.locality !== selectedLocality) return false;
       if (purposeFilter !== "ALL" && h.listingPurpose !== purposeFilter) return false;
       if (bhkFilter !== "ALL" && String(h.bedrooms) !== bhkFilter) return false;
       if (furnishingFilter !== "ALL" && h.furnishing !== furnishingFilter) return false;
+      if (maxBudget && !Number.isNaN(maxBudget) && h.monthlyRent > maxBudget) return false;
+      if (
+        tenantTypeFilter &&
+        !h.preferredTenants.some((t) => t.toLowerCase().includes(tenantTypeFilter.toLowerCase()))
+      ) {
+        return false;
+      }
       return true;
     });
-  }, [homes, selectedLocality, purposeFilter, bhkFilter, furnishingFilter]);
+  }, [homes, selectedLocality, purposeFilter, bhkFilter, furnishingFilter, budgetFilter, tenantTypeFilter]);
 
   const compareHomes = useMemo(
     () => homes.filter((h) => compareIds.includes(h.id)),
@@ -198,6 +219,8 @@ export default function PropertiesPage() {
               setPurposeFilter("ALL");
               setBhkFilter("ALL");
               setFurnishingFilter("ALL");
+              setBudgetFilter("");
+              setTenantTypeFilter("");
               setAlertSavedMsg(null);
             }}
           >
@@ -470,5 +493,19 @@ export default function PropertiesPage() {
       )}
       </div>
     </CustomerAwareShell>
+  );
+}
+
+export default function PropertiesPage() {
+  return (
+    <Suspense
+      fallback={
+        <CustomerAwareShell title="Available Places & Homes">
+          <p className="text-sm text-muted">Loading available homes...</p>
+        </CustomerAwareShell>
+      }
+    >
+      <PropertiesContent />
+    </Suspense>
   );
 }

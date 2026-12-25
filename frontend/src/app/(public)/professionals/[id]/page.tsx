@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { CustomerAwareShell } from "@/components/shared/CustomerAwareShell";
 import { propertyService } from "@/services/propertyService";
 import { serviceApi } from "@/services/serviceApi";
 import { LocationItem } from "@/types/property";
@@ -68,14 +69,15 @@ function ProfessionalDetailContent() {
 
   if (!pro) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-12 text-sm text-muted">
-        Loading professional profile...
-      </main>
+      <CustomerAwareShell title="Professional Profile">
+        <p className="py-8 text-sm text-muted">Loading professional profile...</p>
+      </CustomerAwareShell>
     );
   }
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+    <CustomerAwareShell title={pro.businessName || pro.fullName}>
+      <div className="mx-auto max-w-4xl">
       <Link href="/services" className="text-sm text-primary hover:underline">
         ← Back to professionals
       </Link>
@@ -146,7 +148,8 @@ function ProfessionalDetailContent() {
           </form>
         </div>
       </Card>
-    </main>
+      </div>
+    </CustomerAwareShell>
   );
 }
 

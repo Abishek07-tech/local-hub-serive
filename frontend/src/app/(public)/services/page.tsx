@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { CustomerAwareShell } from "@/components/shared/CustomerAwareShell";
 import { propertyService } from "@/services/propertyService";
 import { serviceApi } from "@/services/serviceApi";
 import { LocationItem } from "@/types/property";
@@ -56,10 +57,10 @@ export default function ServicesDiscoveryPage() {
   };
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+    <CustomerAwareShell title="Find a Professional">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-foreground">Find a Professional</h1>
-        <p className="mt-1 text-sm text-muted">
+        <p className="text-sm text-muted">
           Discover trusted electricians, plumbers, carpenters, and technicians in Coimbatore.
         </p>
       </div>
@@ -136,7 +137,8 @@ export default function ServicesDiscoveryPage() {
           ))}
         </div>
       )}
-    </main>
+      </div>
+    </CustomerAwareShell>
   );
 }
 

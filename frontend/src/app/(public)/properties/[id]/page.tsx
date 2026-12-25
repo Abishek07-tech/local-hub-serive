@@ -14,6 +14,7 @@ import {
   MOCK_HOMES,
   ROOM_CATEGORIES,
   RoomCategory,
+  addRecentlyViewedId,
   enrichListing,
   formatINR,
   getShortlistedIds,
@@ -113,6 +114,7 @@ function PropertyDetailContent() {
     if (!numericId) return;
 
     setIsShortlisted(getShortlistedIds().includes(numericId));
+    addRecentlyViewedId(numericId);
     const mockMatch = MOCK_HOMES.find((h) => h.id === numericId);
     if (mockMatch) {
       setHome(mockMatch);
@@ -165,7 +167,7 @@ function PropertyDetailContent() {
 
   return (
     <CustomerAwareShell title={home.title}>
-      <div className="space-y-6">
+      <div className="space-y-6 pb-20 lg:pb-0">
       {/* Top Breadcrumb & Save */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href="/properties" className="text-sm font-medium text-primary hover:underline">
@@ -183,6 +185,16 @@ function PropertyDetailContent() {
           >
             {isShortlisted ? "♥ Shortlisted" : "♡ Save to Shortlist"}
           </button>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(
+              `Check out this zero-brokerage home in ${home.locality}, ${home.city}: "${home.title}" — ${formatINR(home.monthlyRent)}${home.listingPurpose === "RENT" ? "/mo" : ""}, Deposit ${formatINR(home.deposit)}.`
+            )}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-emerald-600 px-3 py-1.5 text-sm font-medium text-emerald-700 transition hover:bg-emerald-50"
+          >
+            Share on WhatsApp
+          </a>
           <Link href="/properties">
             <Button variant="outline" size="sm">
               Compare Homes
@@ -612,7 +624,7 @@ function PropertyDetailContent() {
             </div>
 
             {/* Schedule a Visit */}
-            <div className="mt-6 border-t border-border pt-5">
+            <div id="schedule-visit" className="mt-6 border-t border-border pt-5">
               <h3 className="text-sm font-bold text-foreground">Schedule a Visit</h3>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <button
@@ -670,6 +682,53 @@ function PropertyDetailContent() {
               )}
             </div>
           </Card>
+        </div>
+      </div>
+
+      {/* Sticky Mobile Bottom CTA Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-2 border-t border-border bg-surface/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold text-primary">
+            {formatINR(home.monthlyRent)}
+            {home.listingPurpose === "RENT" ? (
+              <span className="text-xs font-normal text-muted">/mo</span>
+            ) : null}
+          </p>
+          <p className="truncate text-[11px] text-muted">{home.locality}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {phoneRevealed ? (
+            <a
+              href={`tel:${home.ownerPhone.replace(/\s+/g, "")}`}
+              className="rounded-lg border border-border bg-surface px-2.5 py-2 text-xs font-semibold text-foreground"
+            >
+              Call
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPhoneRevealed(true)}
+              className="cursor-pointer rounded-lg border border-border bg-surface px-2.5 py-2 text-xs font-semibold text-foreground"
+            >
+              Reveal
+            </button>
+          )}
+          <a
+            href={`https://wa.me/${home.ownerWhatsapp}?text=${encodeURIComponent(
+              `Hi ${home.ownerName}, I'm interested in "${home.title}" in ${home.locality}.`
+            )}`}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-lg bg-emerald-600 px-2.5 py-2 text-xs font-semibold text-white"
+          >
+            WhatsApp
+          </a>
+          <a
+            href="#schedule-visit"
+            className="rounded-lg bg-primary px-2.5 py-2 text-xs font-semibold text-white"
+          >
+            Visit
+          </a>
         </div>
       </div>
 

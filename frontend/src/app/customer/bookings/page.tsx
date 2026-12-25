@@ -16,6 +16,10 @@ export default function CustomerBookingsPage() {
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [quotes, setQuotes] = useState<QuotationItem[]>([]);
   const [jobs, setJobs] = useState<JobItem[]>([]);
+  const [reviewOpenJobId, setReviewOpenJobId] = useState<number | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewStatus, setReviewStatus] = useState<Record<number, string>>({});
 
   const reload = async () => {
     try {
@@ -67,6 +71,21 @@ export default function CustomerBookingsPage() {
   const handleCloseJob = async (id: number) => {
     await transactionApi.updateJobStatus(id, "CLOSED", "Confirmed by customer");
     await reload();
+  };
+
+  const handleSubmitReview = async (jobId: number) => {
+    try {
+      await recordsApi.submitReview(jobId, reviewRating, reviewComment.trim());
+      setReviewStatus((prev) => ({ ...prev, [jobId]: "Review submitted. Thank you!" }));
+      setReviewOpenJobId(null);
+      setReviewComment("");
+      setReviewRating(5);
+    } catch (err) {
+      setReviewStatus((prev) => ({
+        ...prev,
+        [jobId]: err instanceof Error ? err.message : "Could not submit review.",
+      }));
+    }
   };
 
   return (
@@ -149,17 +168,60 @@ export default function CustomerBookingsPage() {
                 Provider: {j.professionalName} • Agreed Total: ₹{j.agreedTotal}
               </p>
               {j.status === "COMPLETED" && (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Button size="sm" onClick={() => void handleCloseJob(j.id)}>
-                    Confirm &amp; Close Job
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void recordsApi.submitReview(j.id, 5, "Great service!")}
-                  >
-                    Leave 5★ Review
-                  </Button>
+                <div className="mt-4 space-y-3">
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" onClick={() => void handleCloseJob(j.id)}>
+                      Confirm &amp; Close Job
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setReviewOpenJobId((prev) => (prev === j.id ? null : j.id));
+                        setReviewRating(5);
+                        setReviewComment("");
+                      }}
+                    >
+                      {reviewOpenJobId === j.id ? "Cancel Review" : "Write a Review"}
+                    </Button>
+                  </div>
+
+                  {reviewOpenJobId === j.id && (
+                    <div className="rounded-lg border border-border bg-slate-50 p-3 space-y-2.5">
+                      <div className="flex items-center gap-1" role="group" aria-label="Star rating">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setReviewRating(star)}
+                            aria-label={`Rate ${star} star${star > 1 ? "s" : ""}`}
+                            className={`cursor-pointer text-xl leading-none ${
+                              star <= reviewRating ? "text-amber-500" : "text-slate-300"
+                            }`}
+                          >
+                            ★
+                          </button>
+                        ))}
+                        <span className="ml-2 text-xs font-medium text-muted">
+                          {reviewRating} / 5
+                        </span>
+                      </div>
+                      <input
+                        type="text"
+                        value={reviewComment}
+                        onChange={(e) => setReviewComment(e.target.value)}
+                        placeholder="Share feedback on timeliness, pricing, and quality..."
+                        className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground"
+                      />
+                      <Button size="sm" onClick={() => void handleSubmitReview(j.id)}>
+                        Submit Review
+                      </Button>
+                    </div>
+                  )}
+
+                  {reviewStatus[j.id] && (
+                    <p className="text-xs font-medium text-emerald-700">{reviewStatus[j.id]}</p>
+                  )}
                 </div>
               )}
             </Card>

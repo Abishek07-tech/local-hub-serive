@@ -106,14 +106,8 @@ export default function OwnerDashboardPage() {
         // Handled gracefully
       }
     })();
-    const collectedAmount = tenantPayments
-    .filter((t) => t.paidThisMonth)
-    .reduce((sum, t) => sum + t.monthlyAmount, 0);
-  const pendingAmount = tenantPayments
-    .filter((t) => !t.paidThisMonth)
-    .reduce((sum, t) => sum + t.monthlyAmount, 0);
 
-  return () => {
+    return () => {
       active = false;
     };
   }, []);
@@ -343,35 +337,6 @@ export default function OwnerDashboardPage() {
         </div>
       </Card>
 
-      {/* Owner Notes & Uploaded Media */}
-      <Card className="p-6">
-        <h2 className="text-base font-semibold tracking-tight text-foreground">
-          Owner Notes &amp; Uploaded Videos
-        </h2>
-        <p className="mt-1 text-xs text-muted">
-          Notes and media added from the Notes &amp; Media section.
-        </p>
-        {ownerNotes.length === 0 ? (
-          <p className="mt-4 text-sm text-muted">No notes or videos uploaded yet.</p>
-        ) : (
-          <div className="mt-4 space-y-3">
-            {ownerNotes.map((n) => (
-              <div key={n.id} className="rounded-xl border border-border p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold text-foreground">{n.title}</p>
-                  <Badge variant="default">{n.createdAt}</Badge>
-                </div>
-                {n.content && <p className="mt-1.5 text-sm text-muted">{n.content}</p>}
-                {n.mediaName && (
-                  <p className="mt-2 text-xs font-medium text-primary">
-                    Attached: {n.mediaName}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
       {/* Client / Tenant Profile Detail Modal */}
       {selectedTenant && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
