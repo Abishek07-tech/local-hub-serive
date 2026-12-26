@@ -9,15 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { propertyService } from "@/services/propertyService";
 import { DocumentItem, MaintenanceItem, recordsApi } from "@/services/recordsApi";
 import { PropertyItem } from "@/types/property";
-
-const OWNER_NAV = [
-  { label: "Overview", href: "/owner/dashboard" },
-  { label: "Properties", href: "/owner/properties" },
-  { label: "Home Passport", href: "/owner/passport" },
-  { label: "Notes & Media", href: "/owner/notes" },
-  { label: "Rent & Payments", href: "/owner/payments" },
-  { label: "Lease Tracker", href: "/owner/leases" },
-];
+import { OWNER_NAV } from "@/data/ownerNav";
 
 export default function OwnerPassportPage() {
   const [properties, setProperties] = useState<PropertyItem[]>([]);

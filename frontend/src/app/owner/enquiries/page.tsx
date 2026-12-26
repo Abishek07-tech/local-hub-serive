@@ -8,14 +8,7 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { rentalService } from "@/services/rentalService";
 import { EnquiryItem } from "@/types/rental";
-
-const OWNER_NAV = [
-  { label: "Overview", href: "/owner/dashboard" },
-  { label: "Properties", href: "/owner/properties" },
-  { label: "Listings", href: "/owner/listings" },
-  { label: "Rental Costs", href: "/owner/rental-costs" },
-  { label: "Enquiries", href: "/owner/enquiries" },
-];
+import { OWNER_NAV } from "@/data/ownerNav";
 
 export default function OwnerEnquiriesPage() {
   const [enquiries, setEnquiries] = useState<EnquiryItem[]>([]);

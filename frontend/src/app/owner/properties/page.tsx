@@ -8,15 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { propertyService } from "@/services/propertyService";
 import { LocationItem, PropertyItem } from "@/types/property";
-
-const OWNER_NAV = [
-  { label: "Overview", href: "/owner/dashboard" },
-  { label: "Properties", href: "/owner/properties" },
-  { label: "Home Passport", href: "/owner/passport" },
-  { label: "Notes & Media", href: "/owner/notes" },
-  { label: "Rent & Payments", href: "/owner/payments" },
-  { label: "Lease Tracker", href: "/owner/leases" },
-];
+import { OWNER_NAV } from "@/data/ownerNav";
 
 const AMENITY_OPTIONS = [
   "Car/Bike Parking",

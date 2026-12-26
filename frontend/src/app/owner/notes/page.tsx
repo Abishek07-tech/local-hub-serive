@@ -6,15 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-
-const OWNER_NAV = [
-  { label: "Overview", href: "/owner/dashboard" },
-  { label: "Properties", href: "/owner/properties" },
-  { label: "Home Passport", href: "/owner/passport" },
-  { label: "Notes & Media", href: "/owner/notes" },
-  { label: "Rent & Payments", href: "/owner/payments" },
-  { label: "Lease Tracker", href: "/owner/leases" },
-];
+import { OWNER_NAV } from "@/data/ownerNav";
 
 export interface OwnerNoteItem {
   id: number;

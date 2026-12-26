@@ -7,15 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { propertyService } from "@/services/propertyService";
 import { rentalService } from "@/services/rentalService";
-
-const OWNER_NAV = [
-  { label: "Overview", href: "/owner/dashboard" },
-  { label: "Properties", href: "/owner/properties" },
-  { label: "Home Passport", href: "/owner/passport" },
-  { label: "Notes & Media", href: "/owner/notes" },
-  { label: "Rent & Payments", href: "/owner/payments" },
-  { label: "Lease Tracker", href: "/owner/leases" },
-];
+import { OWNER_NAV } from "@/data/ownerNav";
 
 interface PhotoItem {
   id: string;

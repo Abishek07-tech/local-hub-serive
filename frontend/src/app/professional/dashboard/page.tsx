@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DashboardShell } from "@/components/shared/DashboardShell";
 import { Card } from "@/components/ui/Card";
@@ -92,6 +93,45 @@ export default function ProfessionalDashboardPage() {
       navItems={PROFESSIONAL_NAV}
     >
       {message && <p className="text-sm text-primary">{message}</p>}
+
+      <Card className="bg-gradient-to-r from-primary/5 to-blue-50">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-bold text-foreground">Getting Started Checklist</h2>
+            <p className="mt-1 text-xs text-muted">
+              Complete these steps to receive more local booking requests in Coimbatore.
+            </p>
+            <ul className="mt-3 space-y-1.5 text-xs text-foreground">
+              <li>✓ Complete your bio &amp; contact details</li>
+              <li>○ Select your Coimbatore service localities</li>
+              <li>○ Add your service skills &amp; starting inspection fee</li>
+              <li>○ Respond promptly to incoming booking requests with itemized quotes</li>
+            </ul>
+          </div>
+          <Link href="/professional/profile">
+            <Button size="sm">Update Profile &amp; Skills</Button>
+          </Link>
+        </div>
+      </Card>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card>
+          <p className="text-xs font-medium text-muted">Booking Requests</p>
+          <p className="mt-1 text-2xl font-bold text-primary">{bookings.length}</p>
+        </Card>
+        <Card>
+          <p className="text-xs font-medium text-muted">Active Jobs</p>
+          <p className="mt-1 text-2xl font-bold text-foreground">
+            {jobs.filter((j) => j.status !== "COMPLETED" && j.status !== "CLOSED").length}
+          </p>
+        </Card>
+        <Card>
+          <p className="text-xs font-medium text-muted">Completed Jobs</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-700">
+            {jobs.filter((j) => j.status === "COMPLETED" || j.status === "CLOSED").length}
+          </p>
+        </Card>
+      </div>
 
       <div className="space-y-4">
         <h2 className="text-lg font-semibold text-foreground">Incoming Booking Requests</h2>
