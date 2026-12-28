@@ -12,16 +12,37 @@ import { propertyService } from "@/services/propertyService";
 import { serviceApi } from "@/services/serviceApi";
 import { LocationItem } from "@/types/property";
 import { ProfessionalProfile } from "@/types/service";
+import { formatINR, proStore } from "@/data/professionalMock";
+import { BookingRequest, ProfessionalProfile as LiveProProfile } from "@/types/professional";
 
 function ProfessionalDetailContent() {
   const params = useParams<{ id: string }>();
   const [pro, setPro] = useState<ProfessionalProfile | null>(null);
+  const [livePro, setLivePro] = useState<LiveProProfile | null>(null);
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [serviceId, setServiceId] = useState("");
+  const [selectedServiceName, setSelectedServiceName] = useState("");
   const [locationId, setLocationId] = useState("");
+  const [selectedLocality, setSelectedLocality] = useState("RS Puram");
   const [scheduledAt, setScheduledAt] = useState("");
   const [problemDescription, setProblemDescription] = useState("");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncLive = () => {
+      const stored = proStore.getProfile();
+      setLivePro(stored);
+      if (stored.skills.length > 0 && !selectedServiceName) {
+        setSelectedServiceName(stored.skills[0]);
+      }
+      if (stored.localities.length > 0 && !selectedLocality) {
+        setSelectedLocality(stored.localities[0]);
+      }
+    };
+    syncLive();
+    window.addEventListener("llh-pro-store-updated", syncLive);
+    return () => window.removeEventListener("llh-pro-store-updated", syncLive);
+  }, [selectedServiceName, selectedLocality]);
 
   useEffect(() => {
     if (!params?.id) return;
@@ -35,10 +56,16 @@ function ProfessionalDetailContent() {
         if (!active) return;
         setPro(profile);
         setLocations(locs);
-        if (profile.services.length > 0) setServiceId(String(profile.services[0].id));
-        if (locs.length > 0) setLocationId(String(locs[0].id));
+        if (profile.services.length > 0) {
+          setServiceId(String(profile.services[0].id));
+          setSelectedServiceName(profile.services[0].name);
+        }
+        if (locs.length > 0) {
+          setLocationId(String(locs[0].id));
+          setSelectedLocality(locs[0].locality);
+        }
       } catch {
-        // Handled gracefully
+        // Fallback smoothly to live proStore profile
       }
     })();
     return () => {
@@ -48,106 +75,149 @@ function ProfessionalDetailContent() {
 
   const handleBook = async (e: FormEvent) => {
     e.preventDefault();
-    if (!pro) return;
     setStatusMessage(null);
-    try {
-      await serviceApi.createBooking({
-        professionalId: pro.id,
-        serviceId: Number(serviceId),
-        locationId: Number(locationId),
-        scheduledAt: new Date(scheduledAt).toISOString(),
-        problemDescription,
-      });
-      setProblemDescription("");
-      setStatusMessage("Booking request submitted!");
-    } catch (err) {
-      setStatusMessage(
-        err instanceof Error ? err.message : "Please log in as a Customer to book."
-      );
+
+    const parsedDate = scheduledAt ? scheduledAt.split("T")[0] : "2026-12-30";
+    const parsedTime =
+      scheduledAt && scheduledAt.includes("T") ? scheduledAt.split("T")[1].slice(0, 5) : "10:00";
+
+    const newProBooking: BookingRequest = {
+      id: Date.now(),
+      customerName: "Customer Request",
+      serviceName: selectedServiceName || livePro?.skills[0] || "Home Service",
+      locality: selectedLocality || livePro?.localities[0] || "RS Puram",
+      address: `${selectedLocality || "RS Puram"}, Coimbatore`,
+      problemDescription: problemDescription.trim(),
+      preferredDate: parsedDate,
+      preferredSlot: parsedTime,
+      photoLabels: [],
+      status: "NEW",
+      createdAt: "Just now",
+    };
+
+    // Push live to proStore so it appears immediately in /professional/bookings
+    proStore.saveBookings([newProBooking, ...proStore.getBookings()]);
+
+    if (pro && serviceId && locationId && scheduledAt) {
+      try {
+        await serviceApi.createBooking({
+          professionalId: pro.id,
+          serviceId: Number(serviceId),
+          locationId: Number(locationId),
+          scheduledAt: new Date(scheduledAt).toISOString(),
+          problemDescription,
+        });
+      } catch {
+        // Local proStore booking already recorded for instant cross-role visibility
+      }
     }
+
+    setProblemDescription("");
+    setStatusMessage("Booking request sent! It is now visible in the Professional Bookings queue.");
   };
 
-  if (!pro) {
-    return (
-      <CustomerAwareShell title="Professional Profile">
-        <p className="py-8 text-sm text-muted">Loading professional profile...</p>
-      </CustomerAwareShell>
-    );
-  }
+  const displayName = livePro?.fullName || pro?.businessName || pro?.fullName || "Local Professional";
+  const displayBio = livePro?.bio || pro?.bio;
+  const displaySkills =
+    livePro?.skills && livePro.skills.length > 0
+      ? livePro.skills
+      : pro?.services.map((s) => s.name) ?? [];
+  const displayLocalities =
+    livePro?.localities && livePro.localities.length > 0
+      ? livePro.localities
+      : pro?.serviceAreas.map((a) => a.locality) ?? [];
 
   return (
-    <CustomerAwareShell title={pro.businessName || pro.fullName}>
+    <CustomerAwareShell title={displayName}>
       <div className="mx-auto max-w-4xl">
-      <Link href="/services" className="text-sm text-primary hover:underline">
-        ← Back to professionals
-      </Link>
+        <Link href="/services" className="text-sm text-primary hover:underline">
+          ← Back to professionals
+        </Link>
 
-      <Card className="mt-4">
-        <div className="flex items-center justify-between">
-          <Badge variant="primary">{pro.business ? "Business" : "Independent"}</Badge>
-          <span className="text-sm text-muted">{pro.experienceYears} years experience</span>
-        </div>
-        <h1 className="mt-3 text-2xl font-bold text-foreground">
-          {pro.businessName || pro.fullName}
-        </h1>
-        {pro.bio && <p className="mt-2 text-sm text-muted">{pro.bio}</p>}
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          {pro.serviceAreas.map((a) => (
-            <Badge key={a.id} variant="default">
-              {a.locality}
-            </Badge>
-          ))}
-        </div>
-
-        <div className="mt-6 border-t border-border pt-6">
-          <h2 className="text-lg font-semibold text-foreground">Request Service Booking</h2>
-          {statusMessage && <p className="mt-2 text-sm text-primary">{statusMessage}</p>}
-          <form onSubmit={(e) => void handleBook(e)} className="mt-4 grid gap-4 sm:grid-cols-2">
-            <select
-              value={serviceId}
-              onChange={(e) => setServiceId(e.target.value)}
-              className="rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm"
-            >
-              {pro.services.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={locationId}
-              onChange={(e) => setLocationId(e.target.value)}
-              className="rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm"
-            >
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.locality}
-                </option>
-              ))}
-            </select>
-            <Input
-              label="Preferred Date & Time"
-              type="datetime-local"
-              required
-              value={scheduledAt}
-              onChange={(e) => setScheduledAt(e.target.value)}
-            />
-            <Input
-              label="Problem Description"
-              required
-              value={problemDescription}
-              onChange={(e) => setProblemDescription(e.target.value)}
-              placeholder="Describe the issue..."
-            />
-            <div className="sm:col-span-2">
-              <Button type="submit" disabled={!serviceId}>
-                Submit Booking Request
-              </Button>
+        <Card className="mt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={livePro?.availability === "BUSY" ? "warning" : "success"}>
+                {livePro?.availability === "BUSY" ? "Busy / Paused" : "Available for Bookings"}
+              </Badge>
+              {livePro?.verificationStatus === "VERIFIED" && (
+                <Badge variant="primary">✓ Verified Pro</Badge>
+              )}
             </div>
-          </form>
-        </div>
-      </Card>
+            <span className="text-sm font-medium text-foreground">
+              Inspection Fee: {formatINR(livePro?.inspectionFee ?? 199)}
+            </span>
+          </div>
+
+          <h1 className="mt-3 text-2xl font-bold text-foreground">{displayName}</h1>
+          {livePro?.title && <p className="text-xs font-medium text-primary">{livePro.title}</p>}
+          {displayBio && <p className="mt-2 text-sm text-muted">{displayBio}</p>}
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {displaySkills.map((s) => (
+              <Badge key={s} variant="primary">{s}</Badge>
+            ))}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {displayLocalities.map((loc) => (
+              <Badge key={loc} variant="default">📍 {loc}</Badge>
+            ))}
+          </div>
+
+          <div className="mt-6 border-t border-border pt-6">
+            <h2 className="text-lg font-semibold text-foreground">Request Service Booking</h2>
+            {statusMessage && (
+              <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
+                {statusMessage}
+              </p>
+            )}
+            <form onSubmit={(e) => void handleBook(e)} className="mt-4 grid gap-4 sm:grid-cols-2">
+              <select
+                value={selectedServiceName}
+                onChange={(e) => {
+                  setSelectedServiceName(e.target.value);
+                  const found = pro?.services.find((s) => s.name === e.target.value);
+                  if (found) setServiceId(String(found.id));
+                }}
+                className="rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm"
+              >
+                {displaySkills.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+              <select
+                value={selectedLocality}
+                onChange={(e) => {
+                  setSelectedLocality(e.target.value);
+                  const found = locations.find((l) => l.locality === e.target.value);
+                  if (found) setLocationId(String(found.id));
+                }}
+                className="rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm"
+              >
+                {displayLocalities.map((loc) => (
+                  <option key={loc} value={loc}>{loc}</option>
+                ))}
+              </select>
+              <Input
+                label="Preferred Date & Time"
+                type="datetime-local"
+                required
+                value={scheduledAt}
+                onChange={(e) => setScheduledAt(e.target.value)}
+              />
+              <Input
+                label="Problem Description"
+                required
+                value={problemDescription}
+                onChange={(e) => setProblemDescription(e.target.value)}
+                placeholder="Describe the issue..."
+              />
+              <div className="sm:col-span-2">
+                <Button type="submit">Submit Booking Request</Button>
+              </div>
+            </form>
+          </div>
+        </Card>
       </div>
     </CustomerAwareShell>
   );

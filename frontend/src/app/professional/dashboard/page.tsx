@@ -6,85 +6,42 @@ import { DashboardShell } from "@/components/shared/DashboardShell";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { serviceApi } from "@/services/serviceApi";
-import { transactionApi } from "@/services/transactionApi";
-import { BookingItem } from "@/types/service";
-import { JobItem } from "@/types/transaction";
-
-const PROFESSIONAL_NAV = [
-  { label: "Overview", href: "/professional/dashboard" },
-  { label: "Profile & Skills", href: "/professional/profile" },
-];
+import { PROFESSIONAL_NAV } from "@/config/professionalNav";
+import { formatINR, proStore } from "@/data/professionalMock";
+import {
+  BookingRequest,
+  Payout,
+  ProfessionalJob,
+  ProfessionalProfile,
+} from "@/types/professional";
 
 export default function ProfessionalDashboardPage() {
-  const [bookings, setBookings] = useState<BookingItem[]>([]);
-  const [jobs, setJobs] = useState<JobItem[]>([]);
-  const [quoteBookingId, setQuoteBookingId] = useState<number | null>(null);
-  const [labourCharge, setLabourCharge] = useState("500");
-  const [materialsCharge, setMaterialsCharge] = useState("0");
-  const [workDescription, setWorkDescription] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
-
-  const reload = async () => {
-    try {
-      const [bData, jData] = await Promise.all([
-        serviceApi.getProfessionalBookings(),
-        transactionApi.getProfessionalJobs(),
-      ]);
-      setBookings(bData);
-      setJobs(jData);
-    } catch {
-      // Handled gracefully
-    }
-  };
+  const [profile, setProfile] = useState<ProfessionalProfile | null>(null);
+  const [bookings, setBookings] = useState<BookingRequest[]>([]);
+  const [jobs, setJobs] = useState<ProfessionalJob[]>([]);
+  const [payouts, setPayouts] = useState<Payout[]>([]);
 
   useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const [bData, jData] = await Promise.all([
-          serviceApi.getProfessionalBookings(),
-          transactionApi.getProfessionalJobs(),
-        ]);
-        if (!active) return;
-        setBookings(bData);
-        setJobs(jData);
-      } catch {
-        // Handled gracefully
-      }
-    })();
-    return () => {
-      active = false;
+    const sync = () => {
+      setProfile(proStore.getProfile());
+      setBookings(proStore.getBookings());
+      setJobs(proStore.getJobs());
+      setPayouts(proStore.getPayouts());
     };
+    sync();
+    window.addEventListener("llh-pro-store-updated", sync);
+    return () => window.removeEventListener("llh-pro-store-updated", sync);
   }, []);
 
-  const handleStatus = async (id: number, status: string) => {
-    await serviceApi.updateBookingStatus(id, status);
-    await reload();
-  };
+  const newRequestsCount = bookings.filter((b) => b.status === "NEW").length;
+  const activeJobsCount = jobs.filter((j) => j.status !== "COMPLETED").length;
+  const completedJobsCount = jobs.filter((j) => j.status === "COMPLETED").length;
+  const totalEarnings = payouts.reduce((sum, p) => sum + p.netPayout, 0);
 
-  const handleCreateQuote = async (bookingId: number) => {
-    if (!workDescription.trim()) return;
-    setMessage(null);
-    await transactionApi.createQuote({
-      bookingId,
-      inspectionCharge: 0,
-      labourCharge: Number(labourCharge),
-      materialsCharge: Number(materialsCharge),
-      taxes: 0,
-      workDescription,
-    });
-    setQuoteBookingId(null);
-    setWorkDescription("");
-    setMessage("Quotation sent to customer!");
-    await reload();
-  };
-
-  const handleJobStatus = async (jobId: number, status: string) => {
-    await transactionApi.updateJobStatus(jobId, status);
-    await reload();
-  };
+  const hasBio = Boolean(profile?.bio?.trim());
+  const hasLocalities = Boolean(profile && profile.localities.length > 0);
+  const hasSkills = Boolean(profile && profile.skills.length > 0);
+  const isVerified = profile?.verificationStatus === "VERIFIED";
 
   return (
     <DashboardShell
@@ -92,133 +49,125 @@ export default function ProfessionalDashboardPage() {
       requiredRole="PROFESSIONAL"
       navItems={PROFESSIONAL_NAV}
     >
-      {message && <p className="text-sm text-primary">{message}</p>}
+      {/* 4 Live KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Link href="/professional/bookings">
+          <Card className="transition hover:border-primary/50">
+            <p className="text-xs font-medium text-muted">New Requests</p>
+            <p className="mt-1 text-2xl font-bold text-amber-600">{newRequestsCount}</p>
+            <p className="mt-1 text-xs text-primary">Review requests →</p>
+          </Card>
+        </Link>
+        <Link href="/professional/jobs">
+          <Card className="transition hover:border-primary/50">
+            <p className="text-xs font-medium text-muted">Active Jobs</p>
+            <p className="mt-1 text-2xl font-bold text-primary">{activeJobsCount}</p>
+            <p className="mt-1 text-xs text-muted">Progress jobs →</p>
+          </Card>
+        </Link>
+        <Link href="/professional/jobs">
+          <Card className="transition hover:border-primary/50">
+            <p className="text-xs font-medium text-muted">Completed Jobs</p>
+            <p className="mt-1 text-2xl font-bold text-foreground">{completedJobsCount}</p>
+            <p className="mt-1 text-xs text-muted">View history →</p>
+          </Card>
+        </Link>
+        <Link href="/professional/earnings">
+          <Card className="transition hover:border-primary/50">
+            <p className="text-xs font-medium text-muted">Total Earnings (Net)</p>
+            <p className="mt-1 text-2xl font-bold text-emerald-700">
+              {formatINR(totalEarnings)}
+            </p>
+            <p className="mt-1 text-xs text-muted">View payouts →</p>
+          </Card>
+        </Link>
+      </div>
 
+      {/* Onboarding Checklist */}
       <Card className="bg-gradient-to-r from-primary/5 to-blue-50">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold text-foreground">Getting Started Checklist</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold text-foreground">Getting Started Checklist</h2>
+              <Badge variant={isVerified ? "success" : "warning"}>
+                {isVerified ? "Verified Pro" : "Pending Verification"}
+              </Badge>
+            </div>
             <p className="mt-1 text-xs text-muted">
               Complete these steps to receive more local booking requests in Coimbatore.
             </p>
             <ul className="mt-3 space-y-1.5 text-xs text-foreground">
-              <li>✓ Complete your bio &amp; contact details</li>
-              <li>○ Select your Coimbatore service localities</li>
-              <li>○ Add your service skills &amp; starting inspection fee</li>
-              <li>○ Respond promptly to incoming booking requests with itemized quotes</li>
+              <li>{hasBio ? "✓" : "○"} Complete your bio &amp; inspection fee</li>
+              <li>{hasLocalities ? "✓" : "○"} Select your Coimbatore service localities</li>
+              <li>{hasSkills ? "✓" : "○"} Add your service skills &amp; working schedule</li>
+              <li>{isVerified ? "✓" : "○"} Submit ID / licence for the Verified Pro badge</li>
             </ul>
           </div>
           <Link href="/professional/profile">
-            <Button size="sm">Update Profile &amp; Skills</Button>
+            <Button size="sm">Manage Profile &amp; Schedule</Button>
           </Link>
         </div>
       </Card>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <p className="text-xs font-medium text-muted">Booking Requests</p>
-          <p className="mt-1 text-2xl font-bold text-primary">{bookings.length}</p>
-        </Card>
-        <Card>
-          <p className="text-xs font-medium text-muted">Active Jobs</p>
-          <p className="mt-1 text-2xl font-bold text-foreground">
-            {jobs.filter((j) => j.status !== "COMPLETED" && j.status !== "CLOSED").length}
-          </p>
-        </Card>
-        <Card>
-          <p className="text-xs font-medium text-muted">Completed Jobs</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-700">
-            {jobs.filter((j) => j.status === "COMPLETED" || j.status === "CLOSED").length}
-          </p>
-        </Card>
-      </div>
-
-      <div className="space-y-4">
-        <h2 className="text-lg font-semibold text-foreground">Incoming Booking Requests</h2>
-        {bookings.length === 0 ? (
-          <Card>
-            <p className="text-sm text-muted">No booking requests yet.</p>
-          </Card>
-        ) : (
-          bookings.map((b) => (
-            <Card key={b.id}>
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-foreground">{b.serviceName}</h3>
-                <Badge variant={b.status === "ACCEPTED" || b.status === "SCHEDULED" ? "success" : "warning"}>
-                  {b.status}
-                </Badge>
-              </div>
+      {/* Quick Action Links */}
+      <div>
+        <h2 className="mb-3 text-base font-bold text-foreground">Quick Actions</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Link href="/professional/bookings">
+            <Card className="h-full transition hover:border-primary/50">
+              <Badge variant="warning">Queue</Badge>
+              <h3 className="mt-2 text-sm font-bold text-foreground">Booking Requests</h3>
               <p className="mt-1 text-xs text-muted">
-                Customer: {b.customerName} ({b.customerEmail}) • {b.locality}
+                Accept or decline new requests and send itemized quotes.
               </p>
-              <p className="mt-2 text-sm text-foreground">{b.problemDescription}</p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {b.status === "REQUESTED" && (
-                  <>
-                    <Button size="sm" variant="outline" onClick={() => void handleStatus(b.id, "ACCEPTED")}>
-                      Accept
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => void handleStatus(b.id, "REJECTED")}>
-                      Reject
-                    </Button>
-                  </>
-                )}
-                {b.status === "ACCEPTED" && (
-                  <Button size="sm" onClick={() => setQuoteBookingId(b.id)}>
-                    Send Quotation
-                  </Button>
-                )}
-              </div>
-
-              {quoteBookingId === b.id && (
-                <div className="mt-4 grid gap-3 rounded-lg border border-border p-4 sm:grid-cols-3">
-                  <Input label="Labour (₹)" type="number" value={labourCharge} onChange={(e) => setLabourCharge(e.target.value)} />
-                  <Input label="Materials (₹)" type="number" value={materialsCharge} onChange={(e) => setMaterialsCharge(e.target.value)} />
-                  <Input label="Work Scope" value={workDescription} onChange={(e) => setWorkDescription(e.target.value)} placeholder="Describe work..." />
-                  <div className="sm:col-span-3 flex gap-2">
-                    <Button size="sm" onClick={() => void handleCreateQuote(b.id)}>Submit Quote</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setQuoteBookingId(null)}>Cancel</Button>
-                  </div>
-                </div>
-              )}
             </Card>
-          ))
-        )}
-      </div>
-
-      <div className="space-y-4">
-        <h2 className="text-lg font-semibold text-foreground">Active Jobs</h2>
-        {jobs.length === 0 ? (
-          <Card>
-            <p className="text-sm text-muted">No active jobs yet. Jobs are created when customers accept a quotation.</p>
-          </Card>
-        ) : (
-          jobs.map((j) => (
-            <Card key={j.id}>
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-foreground">{j.serviceName} (Job #{j.id})</h3>
-                <Badge variant={j.status === "COMPLETED" || j.status === "CLOSED" ? "success" : "primary"}>
-                  {j.status}
-                </Badge>
-              </div>
+          </Link>
+          <Link href="/professional/quotes">
+            <Card className="h-full transition hover:border-primary/50">
+              <Badge variant="primary">Quotes</Badge>
+              <h3 className="mt-2 text-sm font-bold text-foreground">My Quotes</h3>
               <p className="mt-1 text-xs text-muted">
-                Customer: {j.customerName} • Agreed Total: ₹{j.agreedTotal}
+                Track Pending, Accepted, and Rejected quotes and launch jobs.
               </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {j.status === "SCHEDULED" && (
-                  <Button size="sm" onClick={() => void handleJobStatus(j.id, "IN_PROGRESS")}>
-                    Start Job
-                  </Button>
-                )}
-                {j.status === "IN_PROGRESS" && (
-                  <Button size="sm" onClick={() => void handleJobStatus(j.id, "COMPLETED")}>
-                    Mark Completed
-                  </Button>
-                )}
-              </div>
             </Card>
-          ))
-        )}
+          </Link>
+          <Link href="/professional/jobs">
+            <Card className="h-full transition hover:border-primary/50">
+              <Badge variant="primary">Jobs</Badge>
+              <h3 className="mt-2 text-sm font-bold text-foreground">Active &amp; Past Jobs</h3>
+              <p className="mt-1 text-xs text-muted">
+                Advance status (On the way → In progress → Complete with PIN).
+              </p>
+            </Card>
+          </Link>
+          <Link href="/professional/earnings">
+            <Card className="h-full transition hover:border-primary/50">
+              <Badge variant="success">Payouts</Badge>
+              <h3 className="mt-2 text-sm font-bold text-foreground">Earnings &amp; Payouts</h3>
+              <p className="mt-1 text-xs text-muted">
+                Review monthly revenue, 8% fee breakdown, and payout log.
+              </p>
+            </Card>
+          </Link>
+          <Link href="/professional/reviews">
+            <Card className="h-full transition hover:border-primary/50">
+              <Badge variant="success">Trust</Badge>
+              <h3 className="mt-2 text-sm font-bold text-foreground">Reviews &amp; Reputation</h3>
+              <p className="mt-1 text-xs text-muted">
+                Check your star rating, compliments, and verified pro badge.
+              </p>
+            </Card>
+          </Link>
+          <Link href="/professional/profile">
+            <Card className="h-full transition hover:border-primary/50">
+              <Badge variant="primary">Setup</Badge>
+              <h3 className="mt-2 text-sm font-bold text-foreground">Profile &amp; Schedule</h3>
+              <p className="mt-1 text-xs text-muted">
+                Update localities, skills, inspection fee, and ID verification.
+              </p>
+            </Card>
+          </Link>
+        </div>
       </div>
     </DashboardShell>
   );
