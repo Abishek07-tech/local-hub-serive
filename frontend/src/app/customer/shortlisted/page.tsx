@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CUSTOMER_NAV } from "@/data/customerNav";
+import { engagementApi } from "@/services/engagementApi";
 import {
   MOCK_HOMES,
   formatINR,
@@ -14,29 +15,87 @@ import {
   toggleShortlistId,
 } from "@/data/mockHomes";
 
+interface ShortlistViewItem {
+  listingId: number;
+  title: string;
+  locality: string;
+  bedrooms: number;
+  furnishing: string;
+  listingPurpose: "RENT" | "SALE";
+  monthlyRent: number;
+  deposit: number;
+  maintenance: number;
+  carpetAreaSqFt?: number;
+  builtUpAreaSqFt?: number;
+  parkingTwoWheeler?: number;
+  parkingFourWheeler?: number;
+}
+
 export default function CustomerShortlistedPage() {
-  const [shortlistedIds, setShortlistedIds] = useState<number[]>([]);
+  const [items, setItems] = useState<ShortlistViewItem[]>([]);
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [showCompare, setShowCompare] = useState(false);
 
   useEffect(() => {
-    const saved = getShortlistedIds();
-    setShortlistedIds(saved);
+    let active = true;
+    void (async () => {
+      try {
+        const apiItems = await engagementApi.getShortlists();
+        if (!active) return;
+        setItems(
+          apiItems.map((i) => ({
+            listingId: i.listingId,
+            title: i.title,
+            locality: i.locality,
+            bedrooms: i.bedrooms,
+            furnishing: "Semi-Furnished",
+            listingPurpose: "RENT",
+            monthlyRent: i.monthlyRent,
+            deposit: i.deposit,
+            maintenance: i.maintenance,
+          }))
+        );
+      } catch {
+        if (!active) return;
+        const saved = getShortlistedIds();
+        setItems(
+          MOCK_HOMES.filter((h) => saved.includes(h.id)).map((h) => ({
+            listingId: h.id,
+            title: h.title,
+            locality: h.locality,
+            bedrooms: h.bedrooms,
+            furnishing: h.furnishing,
+            listingPurpose: h.listingPurpose,
+            monthlyRent: h.monthlyRent,
+            deposit: h.deposit,
+            maintenance: h.maintenance,
+            carpetAreaSqFt: h.carpetAreaSqFt,
+            builtUpAreaSqFt: h.builtUpAreaSqFt,
+            parkingTwoWheeler: h.parkingTwoWheeler,
+            parkingFourWheeler: h.parkingFourWheeler,
+          }))
+        );
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const homes = useMemo(
-    () => MOCK_HOMES.filter((h) => shortlistedIds.includes(h.id)),
-    [shortlistedIds]
-  );
-
   const compareHomes = useMemo(
-    () => homes.filter((h) => compareIds.includes(h.id)),
-    [homes, compareIds]
+    () => items.filter((h) => compareIds.includes(h.listingId)),
+    [items, compareIds]
   );
 
-  const handleRemove = (id: number) => {
-    setShortlistedIds(toggleShortlistId(id));
-    setCompareIds((prev) => prev.filter((item) => item !== id));
+  const handleRemove = async (listingId: number) => {
+    setItems((prev) => prev.filter((item) => item.listingId !== listingId));
+    setCompareIds((prev) => prev.filter((item) => item !== listingId));
+    toggleShortlistId(listingId);
+    try {
+      await engagementApi.removeShortlist(listingId);
+    } catch {
+      // Local fallback already updated
+    }
   };
 
   const handleToggleCompare = (id: number) => {
@@ -67,7 +126,7 @@ export default function CustomerShortlistedPage() {
         </div>
       </div>
 
-      {homes.length === 0 ? (
+      {items.length === 0 ? (
         <Card>
           <p className="text-sm text-muted">
             You have not shortlisted any homes yet. Click the heart icon on any home to save it here.
@@ -78,16 +137,16 @@ export default function CustomerShortlistedPage() {
         </Card>
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
-          {homes.map((h) => {
-            const isCompared = compareIds.includes(h.id);
+          {items.map((h) => {
+            const isCompared = compareIds.includes(h.listingId);
             return (
-              <Card key={h.id} className="flex flex-col justify-between">
+              <Card key={h.listingId} className="flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <Badge variant="success">Zero Brokerage</Badge>
                     <button
                       type="button"
-                      onClick={() => handleRemove(h.id)}
+                      onClick={() => void handleRemove(h.listingId)}
                       className="cursor-pointer text-xs font-medium text-red-600 hover:underline"
                     >
                       Remove
@@ -115,7 +174,7 @@ export default function CustomerShortlistedPage() {
                   </dl>
                 </div>
                 <div className="mt-4 flex gap-2">
-                  <Link href={`/properties/${h.id}`} className="flex-1">
+                  <Link href={`/properties/${h.listingId}`} className="flex-1">
                     <Button size="sm" className="w-full">
                       View Details
                     </Button>
@@ -123,7 +182,7 @@ export default function CustomerShortlistedPage() {
                   <Button
                     size="sm"
                     variant={isCompared ? "primary" : "outline"}
-                    onClick={() => handleToggleCompare(h.id)}
+                    onClick={() => handleToggleCompare(h.listingId)}
                   >
                     {isCompared ? "Selected" : "Compare"}
                   </Button>
@@ -152,7 +211,7 @@ export default function CustomerShortlistedPage() {
                 <tr className="border-b border-border">
                   <th className="py-2 pr-4 text-muted">Feature</th>
                   {compareHomes.map((h) => (
-                    <th key={h.id} className="px-3 py-2 font-semibold text-foreground">{h.title}</th>
+                    <th key={h.listingId} className="px-3 py-2 font-semibold text-foreground">{h.title}</th>
                   ))}
                 </tr>
               </thead>
@@ -160,7 +219,7 @@ export default function CustomerShortlistedPage() {
                 <tr>
                   <td className="py-2 pr-4 text-muted">Rent / Price</td>
                   {compareHomes.map((h) => (
-                    <td key={h.id} className="px-3 py-2 font-semibold text-primary">
+                    <td key={h.listingId} className="px-3 py-2 font-semibold text-primary">
                       {formatINR(h.monthlyRent)} {h.listingPurpose === "RENT" ? "/mo" : ""}
                     </td>
                   ))}
@@ -168,34 +227,38 @@ export default function CustomerShortlistedPage() {
                 <tr>
                   <td className="py-2 pr-4 text-muted">Deposit</td>
                   {compareHomes.map((h) => (
-                    <td key={h.id} className="px-3 py-2">{formatINR(h.deposit)}</td>
+                    <td key={h.listingId} className="px-3 py-2">{formatINR(h.deposit)}</td>
                   ))}
                 </tr>
                 <tr>
                   <td className="py-2 pr-4 text-muted">Maintenance</td>
                   {compareHomes.map((h) => (
-                    <td key={h.id} className="px-3 py-2">{formatINR(h.maintenance)}/mo</td>
+                    <td key={h.listingId} className="px-3 py-2">{formatINR(h.maintenance)}/mo</td>
                   ))}
                 </tr>
                 <tr>
                   <td className="py-2 pr-4 text-muted">Area (Carpet / Built-up)</td>
                   {compareHomes.map((h) => (
-                    <td key={h.id} className="px-3 py-2">
-                      {h.carpetAreaSqFt} / {h.builtUpAreaSqFt} sq.ft.
+                    <td key={h.listingId} className="px-3 py-2">
+                      {h.carpetAreaSqFt && h.builtUpAreaSqFt
+                        ? `${h.carpetAreaSqFt} / ${h.builtUpAreaSqFt} sq.ft.`
+                        : "Listed on detail page"}
                     </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="py-2 pr-4 text-muted">Furnishing</td>
                   {compareHomes.map((h) => (
-                    <td key={h.id} className="px-3 py-2">{h.furnishing}</td>
+                    <td key={h.listingId} className="px-3 py-2">{h.furnishing}</td>
                   ))}
                 </tr>
                 <tr>
                   <td className="py-2 pr-4 text-muted">Parking</td>
                   {compareHomes.map((h) => (
-                    <td key={h.id} className="px-3 py-2">
-                      2W: {h.parkingTwoWheeler} • 4W: {h.parkingFourWheeler}
+                    <td key={h.listingId} className="px-3 py-2">
+                      {h.parkingTwoWheeler !== undefined
+                        ? `2W: ${h.parkingTwoWheeler} • 4W: ${h.parkingFourWheeler}`
+                        : "Listed on detail page"}
                     </td>
                   ))}
                 </tr>
@@ -207,4 +270,3 @@ export default function CustomerShortlistedPage() {
     </DashboardShell>
   );
 }
-

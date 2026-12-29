@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { DashboardShell } from "@/components/shared/DashboardShell";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -9,10 +9,13 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { PROFESSIONAL_NAV } from "@/config/professionalNav";
 import { formatINR, proStore } from "@/data/professionalMock";
+import { serviceApi } from "@/services/serviceApi";
+import { transactionApi } from "@/services/transactionApi";
 import { BookingRequest, ItemizedQuote } from "@/types/professional";
 
 export default function ProfessionalBookingsPage() {
   const [bookings, setBookings] = useState<BookingRequest[]>([]);
+  const [usingApi, setUsingApi] = useState(false);
   const [activeQuoteBooking, setActiveQuoteBooking] = useState<BookingRequest | null>(null);
   const [inspectionCharge, setInspectionCharge] = useState("199");
   const [labourCharge, setLabourCharge] = useState("500");
@@ -20,25 +23,65 @@ export default function ProfessionalBookingsPage() {
   const [workDescription, setWorkDescription] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
 
-  const loadData = () => {
+  const loadLocal = useCallback(() => {
+    setUsingApi(false);
     setBookings(proStore.getBookings());
     setInspectionCharge(String(proStore.getProfile().inspectionFee));
-  };
-
-  useEffect(() => {
-    loadData();
-    window.addEventListener("llh-pro-store-updated", loadData);
-    return () => window.removeEventListener("llh-pro-store-updated", loadData);
   }, []);
 
-  const updateBookingStatus = (id: number, status: BookingRequest["status"]) => {
+  const loadData = useCallback(async () => {
+    try {
+      const apiBookings = await serviceApi.getProfessionalBookings();
+      setUsingApi(true);
+      setBookings(
+        apiBookings.map((b) => ({
+          id: b.id,
+          customerName: b.customerName,
+          serviceName: b.serviceName,
+          locality: b.locality,
+          address: `${b.locality}, Coimbatore`,
+          problemDescription: b.problemDescription,
+          preferredDate: b.scheduledAt.split("T")[0],
+          preferredSlot: b.scheduledAt.includes("T") ? b.scheduledAt.split("T")[1].slice(0, 5) : "10:00",
+          photoLabels: [],
+          status:
+            b.status === "REQUESTED"
+              ? "NEW"
+              : b.status === "REJECTED"
+              ? "DECLINED"
+              : b.status === "COMPLETED"
+              ? "QUOTED"
+              : "ACCEPTED",
+          createdAt: b.createdAt.split("T")[0],
+        }))
+      );
+    } catch {
+      loadLocal();
+    }
+  }, [loadLocal]);
+
+  useEffect(() => {
+    void loadData();
+    window.addEventListener("llh-pro-store-updated", loadLocal);
+    return () => window.removeEventListener("llh-pro-store-updated", loadLocal);
+  }, [loadData, loadLocal]);
+
+  const updateBookingStatus = async (id: number, status: BookingRequest["status"]) => {
     const next = bookings.map((b) => (b.id === id ? { ...b, status } : b));
-    proStore.saveBookings(next);
     setBookings(next);
+    if (usingApi && (status === "ACCEPTED" || status === "DECLINED")) {
+      try {
+        await serviceApi.updateBookingStatus(id, status === "DECLINED" ? "REJECTED" : "ACCEPTED");
+      } catch {
+        // Keep optimistic UI
+      }
+    } else {
+      proStore.saveBookings(next);
+    }
     setNotice(`Booking #${id} marked as ${status}.`);
   };
 
-  const handleSubmitQuote = (e: FormEvent) => {
+  const handleSubmitQuote = async (e: FormEvent) => {
     e.preventDefault();
     if (!activeQuoteBooking || !workDescription.trim()) return;
 
@@ -46,6 +89,21 @@ export default function ProfessionalBookingsPage() {
     const lab = Math.max(0, Number(labourCharge) || 0);
     const mat = Math.max(0, Number(materialCharge) || 0);
     const total = insp + lab + mat;
+
+    if (usingApi) {
+      try {
+        await transactionApi.createQuote({
+          bookingId: activeQuoteBooking.id,
+          inspectionCharge: insp,
+          labourCharge: lab,
+          materialsCharge: mat,
+          taxes: 0,
+          workDescription: workDescription.trim(),
+        });
+      } catch {
+        // Fallback below also saves locally if API rejects
+      }
+    }
 
     const newQuote: ItemizedQuote = {
       id: Date.now(),
@@ -62,8 +120,10 @@ export default function ProfessionalBookingsPage() {
       createdAt: "Just now",
     };
 
-    proStore.saveQuotes([newQuote, ...proStore.getQuotes()]);
-    updateBookingStatus(activeQuoteBooking.id, "QUOTED");
+    if (!usingApi) {
+      proStore.saveQuotes([newQuote, ...proStore.getQuotes()]);
+    }
+    await updateBookingStatus(activeQuoteBooking.id, "QUOTED");
     setActiveQuoteBooking(null);
     setWorkDescription("");
     setMaterialCharge("0");
@@ -140,13 +200,13 @@ export default function ProfessionalBookingsPage() {
             <div className="mt-4 flex flex-wrap gap-2">
               {b.status === "NEW" && (
                 <>
-                  <Button size="sm" onClick={() => updateBookingStatus(b.id, "ACCEPTED")}>
+                  <Button size="sm" onClick={() => void updateBookingStatus(b.id, "ACCEPTED")}>
                     Accept Request
                   </Button>
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => updateBookingStatus(b.id, "DECLINED")}
+                    onClick={() => void updateBookingStatus(b.id, "DECLINED")}
                   >
                     Decline
                   </Button>
@@ -194,7 +254,7 @@ export default function ProfessionalBookingsPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmitQuote} className="mt-4 space-y-4">
+            <form onSubmit={(e) => void handleSubmitQuote(e)} className="mt-4 space-y-4">
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-muted">
@@ -271,4 +331,3 @@ export default function ProfessionalBookingsPage() {
     </DashboardShell>
   );
 }
-

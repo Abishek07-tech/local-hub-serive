@@ -6,6 +6,8 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { PROFESSIONAL_NAV } from "@/config/professionalNav";
 import { proStore } from "@/data/professionalMock";
+import { recordsApi } from "@/services/recordsApi";
+import { serviceApi } from "@/services/serviceApi";
 import { ProfessionalProfile, ProfessionalReview } from "@/types/professional";
 
 export default function ProfessionalReviewsPage() {
@@ -13,8 +15,35 @@ export default function ProfessionalReviewsPage() {
   const [profile, setProfile] = useState<ProfessionalProfile | null>(null);
 
   useEffect(() => {
-    setReviews(proStore.getReviews());
-    setProfile(proStore.getProfile());
+    let active = true;
+    const loadFromApi = async () => {
+      try {
+        const myProfile = await serviceApi.getMyProfile();
+        const apiReviews = await recordsApi.getProfessionalReviews(myProfile.id);
+        if (!active) return;
+        setProfile(proStore.getProfile());
+        setReviews(
+          apiReviews.map((r) => ({
+            id: r.id,
+            customerName: r.customerName,
+            serviceName: "Verified Service Job",
+            locality: "Coimbatore",
+            rating: r.rating,
+            comment: r.comment ?? "Great service!",
+            tags: ["Verified Job"],
+            createdAt: r.createdAt.split("T")[0],
+          }))
+        );
+      } catch {
+        if (!active) return;
+        setReviews(proStore.getReviews());
+        setProfile(proStore.getProfile());
+      }
+    };
+    void loadFromApi();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const average =
@@ -83,4 +112,3 @@ export default function ProfessionalReviewsPage() {
     </DashboardShell>
   );
 }
-

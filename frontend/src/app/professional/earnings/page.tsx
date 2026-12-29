@@ -6,16 +6,51 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { PROFESSIONAL_NAV } from "@/config/professionalNav";
 import { PLATFORM_FEE_RATE, formatINR, proStore } from "@/data/professionalMock";
+import { transactionApi } from "@/services/transactionApi";
 import { Payout } from "@/types/professional";
 
 export default function ProfessionalEarningsPage() {
   const [payouts, setPayouts] = useState<Payout[]>([]);
 
   useEffect(() => {
-    const sync = () => setPayouts(proStore.getPayouts());
-    sync();
-    window.addEventListener("llh-pro-store-updated", sync);
-    return () => window.removeEventListener("llh-pro-store-updated", sync);
+    let active = true;
+    const syncLocal = () => {
+      if (active) setPayouts(proStore.getPayouts());
+    };
+
+    const loadFromApi = async () => {
+      try {
+        const jobs = await transactionApi.getProfessionalJobs();
+        if (!active) return;
+        const completed = jobs.filter((j) => j.status === "COMPLETED" || j.status === "CLOSED");
+        setPayouts(
+          completed.map((j) => {
+            const fee = Math.round(j.agreedTotal * PLATFORM_FEE_RATE);
+            return {
+              id: j.id,
+              jobId: j.id,
+              customerName: j.customerName,
+              serviceName: j.serviceName,
+              grossAmount: j.agreedTotal,
+              platformFeeRate: PLATFORM_FEE_RATE,
+              platformFee: fee,
+              netPayout: j.agreedTotal - fee,
+              status: "PAID",
+              paidDate: j.completedAt ? j.completedAt.split("T")[0] : "Settled",
+            };
+          })
+        );
+      } catch {
+        syncLocal();
+      }
+    };
+
+    void loadFromApi();
+    window.addEventListener("llh-pro-store-updated", syncLocal);
+    return () => {
+      active = false;
+      window.removeEventListener("llh-pro-store-updated", syncLocal);
+    };
   }, []);
 
   const totalGross = payouts.reduce((sum, p) => sum + p.grossAmount, 0);
@@ -93,4 +128,3 @@ export default function ProfessionalEarningsPage() {
     </DashboardShell>
   );
 }
-

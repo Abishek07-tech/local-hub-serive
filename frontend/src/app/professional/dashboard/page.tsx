@@ -7,41 +7,89 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { PROFESSIONAL_NAV } from "@/config/professionalNav";
-import { formatINR, proStore } from "@/data/professionalMock";
-import {
-  BookingRequest,
-  Payout,
-  ProfessionalJob,
-  ProfessionalProfile,
-} from "@/types/professional";
+import { PLATFORM_FEE_RATE, formatINR, proStore } from "@/data/professionalMock";
+import { serviceApi } from "@/services/serviceApi";
+import { transactionApi } from "@/services/transactionApi";
+
+interface DashboardSummary {
+  newRequests: number;
+  activeJobs: number;
+  completedJobs: number;
+  totalEarnings: number;
+  hasBio: boolean;
+  hasLocalities: boolean;
+  hasSkills: boolean;
+  isVerified: boolean;
+}
 
 export default function ProfessionalDashboardPage() {
-  const [profile, setProfile] = useState<ProfessionalProfile | null>(null);
-  const [bookings, setBookings] = useState<BookingRequest[]>([]);
-  const [jobs, setJobs] = useState<ProfessionalJob[]>([]);
-  const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [summary, setSummary] = useState<DashboardSummary>({
+    newRequests: 0,
+    activeJobs: 0,
+    completedJobs: 0,
+    totalEarnings: 0,
+    hasBio: false,
+    hasLocalities: false,
+    hasSkills: false,
+    isVerified: false,
+  });
 
   useEffect(() => {
-    const sync = () => {
-      setProfile(proStore.getProfile());
-      setBookings(proStore.getBookings());
-      setJobs(proStore.getJobs());
-      setPayouts(proStore.getPayouts());
+    let active = true;
+
+    const syncLocal = () => {
+      const profile = proStore.getProfile();
+      const bookings = proStore.getBookings();
+      const jobs = proStore.getJobs();
+      const payouts = proStore.getPayouts();
+      if (!active) return;
+      setSummary({
+        newRequests: bookings.filter((b) => b.status === "NEW").length,
+        activeJobs: jobs.filter((j) => j.status !== "COMPLETED").length,
+        completedJobs: jobs.filter((j) => j.status === "COMPLETED").length,
+        totalEarnings: payouts.reduce((sum, p) => sum + p.netPayout, 0),
+        hasBio: Boolean(profile?.bio?.trim()),
+        hasLocalities: Boolean(profile && profile.localities.length > 0),
+        hasSkills: Boolean(profile && profile.skills.length > 0),
+        isVerified: profile?.verificationStatus === "VERIFIED",
+      });
     };
-    sync();
-    window.addEventListener("llh-pro-store-updated", sync);
-    return () => window.removeEventListener("llh-pro-store-updated", sync);
+
+    const loadFromApi = async () => {
+      try {
+        const [profile, bookings, jobs] = await Promise.all([
+          serviceApi.getMyProfile(),
+          serviceApi.getProfessionalBookings(),
+          transactionApi.getProfessionalJobs(),
+        ]);
+        if (!active) return;
+        const completed = jobs.filter((j) => j.status === "COMPLETED" || j.status === "CLOSED");
+        const netTotal = completed.reduce(
+          (sum, j) => sum + Math.round(j.agreedTotal * (1 - PLATFORM_FEE_RATE)),
+          0
+        );
+        setSummary({
+          newRequests: bookings.filter((b) => b.status === "REQUESTED").length,
+          activeJobs: jobs.filter((j) => j.status !== "COMPLETED" && j.status !== "CLOSED").length,
+          completedJobs: completed.length,
+          totalEarnings: netTotal,
+          hasBio: Boolean(profile.bio?.trim()),
+          hasLocalities: profile.serviceAreas.length > 0,
+          hasSkills: profile.services.length > 0,
+          isVerified: true,
+        });
+      } catch {
+        syncLocal();
+      }
+    };
+
+    void loadFromApi();
+    window.addEventListener("llh-pro-store-updated", syncLocal);
+    return () => {
+      active = false;
+      window.removeEventListener("llh-pro-store-updated", syncLocal);
+    };
   }, []);
-
-  const newRequestsCount = bookings.filter((b) => b.status === "NEW").length;
-  const activeJobsCount = jobs.filter((j) => j.status !== "COMPLETED").length;
-  const completedJobsCount = jobs.filter((j) => j.status === "COMPLETED").length;
-  const totalEarnings = payouts.reduce((sum, p) => sum + p.netPayout, 0);
-
-  const hasBio = Boolean(profile?.bio?.trim());
-  const hasLocalities = Boolean(profile && profile.localities.length > 0);
-  const hasSkills = Boolean(profile && profile.skills.length > 0);
-  const isVerified = profile?.verificationStatus === "VERIFIED";
 
   return (
     <DashboardShell
@@ -54,21 +102,21 @@ export default function ProfessionalDashboardPage() {
         <Link href="/professional/bookings">
           <Card className="transition hover:border-primary/50">
             <p className="text-xs font-medium text-muted">New Requests</p>
-            <p className="mt-1 text-2xl font-bold text-amber-600">{newRequestsCount}</p>
+            <p className="mt-1 text-2xl font-bold text-amber-600">{summary.newRequests}</p>
             <p className="mt-1 text-xs text-primary">Review requests →</p>
           </Card>
         </Link>
         <Link href="/professional/jobs">
           <Card className="transition hover:border-primary/50">
             <p className="text-xs font-medium text-muted">Active Jobs</p>
-            <p className="mt-1 text-2xl font-bold text-primary">{activeJobsCount}</p>
+            <p className="mt-1 text-2xl font-bold text-primary">{summary.activeJobs}</p>
             <p className="mt-1 text-xs text-muted">Progress jobs →</p>
           </Card>
         </Link>
         <Link href="/professional/jobs">
           <Card className="transition hover:border-primary/50">
             <p className="text-xs font-medium text-muted">Completed Jobs</p>
-            <p className="mt-1 text-2xl font-bold text-foreground">{completedJobsCount}</p>
+            <p className="mt-1 text-2xl font-bold text-foreground">{summary.completedJobs}</p>
             <p className="mt-1 text-xs text-muted">View history →</p>
           </Card>
         </Link>
@@ -76,7 +124,7 @@ export default function ProfessionalDashboardPage() {
           <Card className="transition hover:border-primary/50">
             <p className="text-xs font-medium text-muted">Total Earnings (Net)</p>
             <p className="mt-1 text-2xl font-bold text-emerald-700">
-              {formatINR(totalEarnings)}
+              {formatINR(summary.totalEarnings)}
             </p>
             <p className="mt-1 text-xs text-muted">View payouts →</p>
           </Card>
@@ -89,18 +137,18 @@ export default function ProfessionalDashboardPage() {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-foreground">Getting Started Checklist</h2>
-              <Badge variant={isVerified ? "success" : "warning"}>
-                {isVerified ? "Verified Pro" : "Pending Verification"}
+              <Badge variant={summary.isVerified ? "success" : "warning"}>
+                {summary.isVerified ? "Verified Pro" : "Pending Verification"}
               </Badge>
             </div>
             <p className="mt-1 text-xs text-muted">
               Complete these steps to receive more local booking requests in Coimbatore.
             </p>
             <ul className="mt-3 space-y-1.5 text-xs text-foreground">
-              <li>{hasBio ? "✓" : "○"} Complete your bio &amp; inspection fee</li>
-              <li>{hasLocalities ? "✓" : "○"} Select your Coimbatore service localities</li>
-              <li>{hasSkills ? "✓" : "○"} Add your service skills &amp; working schedule</li>
-              <li>{isVerified ? "✓" : "○"} Submit ID / licence for the Verified Pro badge</li>
+              <li>{summary.hasBio ? "✓" : "○"} Complete your bio &amp; inspection fee</li>
+              <li>{summary.hasLocalities ? "✓" : "○"} Select your Coimbatore service localities</li>
+              <li>{summary.hasSkills ? "✓" : "○"} Add your service skills &amp; working schedule</li>
+              <li>{summary.isVerified ? "✓" : "○"} Submit ID / licence for the Verified Pro badge</li>
             </ul>
           </div>
           <Link href="/professional/profile">

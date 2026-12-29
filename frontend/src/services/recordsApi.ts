@@ -24,6 +24,15 @@ export interface MaintenanceItem {
   createdAt: string;
 }
 
+export interface ReviewApiItem {
+  id: number;
+  jobId: number;
+  customerName: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+}
+
 export const recordsApi = {
   async savePassport(propertyId: number, notes: string) {
     return apiFetch(`/home-passports/property/${propertyId}`, {
@@ -61,6 +70,13 @@ export const recordsApi = {
       headers: getAuthHeaders(),
       body: JSON.stringify({ jobId, rating, comment }),
     });
+  },
+
+  async getProfessionalReviews(professionalId: number): Promise<ReviewApiItem[]> {
+    const res = await apiFetch<ReviewApiItem[]>(`/reviews/professional/${professionalId}`, {
+      headers: getAuthHeaders(),
+    });
+    return res.data;
   },
 };
 

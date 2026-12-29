@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { DashboardShell } from "@/components/shared/DashboardShell";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { PROFESSIONAL_NAV } from "@/config/professionalNav";
 import { PLATFORM_FEE_RATE, formatINR, proStore } from "@/data/professionalMock";
+import { transactionApi } from "@/services/transactionApi";
 import { JobStatus, Payout, ProfessionalJob } from "@/types/professional";
 
 const NEXT_STATUS: Record<JobStatus, JobStatus | null> = {
@@ -20,6 +21,7 @@ const NEXT_STATUS: Record<JobStatus, JobStatus | null> = {
 
 export default function ProfessionalJobsPage() {
   const [jobs, setJobs] = useState<ProfessionalJob[]>([]);
+  const [usingApi, setUsingApi] = useState(false);
   const [completingJob, setCompletingJob] = useState<ProfessionalJob | null>(null);
   const [pinInput, setPinInput] = useState("");
   const [notes, setNotes] = useState("");
@@ -28,15 +30,51 @@ export default function ProfessionalJobsPage() {
   const [pinError, setPinError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const loadData = () => setJobs(proStore.getJobs());
-
-  useEffect(() => {
-    loadData();
-    window.addEventListener("llh-pro-store-updated", loadData);
-    return () => window.removeEventListener("llh-pro-store-updated", loadData);
+  const loadLocal = useCallback(() => {
+    setUsingApi(false);
+    setJobs(proStore.getJobs());
   }, []);
 
-  const advanceStatus = (job: ProfessionalJob) => {
+  const loadData = useCallback(async () => {
+    try {
+      const apiJobs = await transactionApi.getProfessionalJobs();
+      setUsingApi(true);
+      setJobs(
+        apiJobs.map((j) => ({
+          id: j.id,
+          quoteId: j.quotationId,
+          customerName: j.customerName,
+          serviceName: j.serviceName,
+          locality: "Coimbatore",
+          address: "Coimbatore",
+          scheduledDate: j.completedAt ? j.completedAt.split("T")[0] : "Scheduled",
+          scheduledSlot: "",
+          agreedAmount: j.agreedTotal,
+          status:
+            j.status === "CLOSED" || j.status === "COMPLETED"
+              ? "COMPLETED"
+              : j.status === "IN_PROGRESS"
+              ? "IN_PROGRESS"
+              : j.status === "WAITING_FOR_APPROVAL"
+              ? "ON_THE_WAY"
+              : "SCHEDULED",
+          completionPin: String(1000 + (j.id % 9000)),
+          completionNotes: j.notes ?? undefined,
+          completedAt: j.completedAt ? j.completedAt.split("T")[0] : undefined,
+        }))
+      );
+    } catch {
+      loadLocal();
+    }
+  }, [loadLocal]);
+
+  useEffect(() => {
+    void loadData();
+    window.addEventListener("llh-pro-store-updated", loadLocal);
+    return () => window.removeEventListener("llh-pro-store-updated", loadLocal);
+  }, [loadData, loadLocal]);
+
+  const advanceStatus = async (job: ProfessionalJob) => {
     const nextStatus = NEXT_STATUS[job.status];
     if (!nextStatus) return;
 
@@ -53,12 +91,24 @@ export default function ProfessionalJobsPage() {
     const next = jobs.map((j) =>
       j.id === job.id ? { ...j, status: nextStatus } : j
     );
-    proStore.saveJobs(next);
     setJobs(next);
+
+    if (usingApi) {
+      try {
+        await transactionApi.updateJobStatus(
+          job.id,
+          nextStatus === "ON_THE_WAY" ? "WAITING_FOR_APPROVAL" : "IN_PROGRESS"
+        );
+      } catch {
+        // Keep optimistic UI
+      }
+    } else {
+      proStore.saveJobs(next);
+    }
     setNotice(`Job #${job.id} updated to ${nextStatus.replaceAll("_", " ")}.`);
   };
 
-  const confirmCompletion = () => {
+  const confirmCompletion = async () => {
     if (!completingJob) return;
     if (pinInput.trim() !== completingJob.completionPin) {
       setPinError(`Incorrect PIN. Enter customer's 4-digit PIN (${completingJob.completionPin}).`);
@@ -66,39 +116,51 @@ export default function ProfessionalJobsPage() {
     }
 
     const today = new Date().toISOString().slice(0, 10);
+    const completionNote = notes.trim() || "Job completed and verified with customer PIN.";
+
+    if (usingApi) {
+      try {
+        await transactionApi.updateJobStatus(completingJob.id, "COMPLETED", completionNote);
+      } catch {
+        // Keep optimistic UI
+      }
+    }
+
     const nextJobs = jobs.map((j) =>
       j.id === completingJob.id
         ? {
             ...j,
             status: "COMPLETED" as const,
-            completionNotes: notes.trim() || "Job completed and verified with customer PIN.",
+            completionNotes: completionNote,
             beforePhotoName: beforePhoto,
             afterPhotoName: afterPhoto,
             completedAt: today,
           }
         : j
     );
-    proStore.saveJobs(nextJobs);
+    setJobs(nextJobs);
 
-    const existingPayouts = proStore.getPayouts();
-    if (!existingPayouts.some((p) => p.jobId === completingJob.id)) {
-      const fee = Math.round(completingJob.agreedAmount * PLATFORM_FEE_RATE);
-      const payout: Payout = {
-        id: Date.now(),
-        jobId: completingJob.id,
-        customerName: completingJob.customerName,
-        serviceName: completingJob.serviceName,
-        grossAmount: completingJob.agreedAmount,
-        platformFeeRate: PLATFORM_FEE_RATE,
-        platformFee: fee,
-        netPayout: completingJob.agreedAmount - fee,
-        status: "PAID",
-        paidDate: today,
-      };
-      proStore.savePayouts([payout, ...existingPayouts]);
+    if (!usingApi) {
+      proStore.saveJobs(nextJobs);
+      const existingPayouts = proStore.getPayouts();
+      if (!existingPayouts.some((p) => p.jobId === completingJob.id)) {
+        const fee = Math.round(completingJob.agreedAmount * PLATFORM_FEE_RATE);
+        const payout: Payout = {
+          id: Date.now(),
+          jobId: completingJob.id,
+          customerName: completingJob.customerName,
+          serviceName: completingJob.serviceName,
+          grossAmount: completingJob.agreedAmount,
+          platformFeeRate: PLATFORM_FEE_RATE,
+          platformFee: fee,
+          netPayout: completingJob.agreedAmount - fee,
+          status: "PAID",
+          paidDate: today,
+        };
+        proStore.savePayouts([payout, ...existingPayouts]);
+      }
     }
 
-    setJobs(nextJobs);
     setNotice(
       `Job completed! Net payout recorded for ${completingJob.customerName}.`
     );
@@ -140,7 +202,7 @@ export default function ProfessionalJobsPage() {
                 <div>
                   <h3 className="text-lg font-semibold text-foreground">{job.serviceName}</h3>
                   <p className="text-xs text-muted">
-                    {job.customerName} • {job.locality} • {job.scheduledDate} at {job.scheduledSlot}
+                    {job.customerName} • {job.locality} • {job.scheduledDate} {job.scheduledSlot && `at ${job.scheduledSlot}`}
                   </p>
                   <p className="mt-1 text-xs text-muted">📍 {job.address}</p>
                 </div>
@@ -156,7 +218,7 @@ export default function ProfessionalJobsPage() {
                 <p className="text-xs text-muted">
                   Demo Completion PIN: <strong className="text-foreground">{job.completionPin}</strong>
                 </p>
-                <Button size="sm" onClick={() => advanceStatus(job)}>
+                <Button size="sm" onClick={() => void advanceStatus(job)}>
                   {job.status === "SCHEDULED" && "Mark On the Way →"}
                   {job.status === "ON_THE_WAY" && "Start Work (In Progress) →"}
                   {job.status === "IN_PROGRESS" && "Complete Job (Verify PIN)"}
@@ -259,7 +321,7 @@ export default function ProfessionalJobsPage() {
               <Button variant="ghost" onClick={() => setCompletingJob(null)}>
                 Cancel
               </Button>
-              <Button onClick={confirmCompletion}>Verify PIN &amp; Complete</Button>
+              <Button onClick={() => void confirmCompletion()}>Verify PIN &amp; Complete</Button>
             </div>
           </div>
         </div>
@@ -267,4 +329,3 @@ export default function ProfessionalJobsPage() {
     </DashboardShell>
   );
 }
-

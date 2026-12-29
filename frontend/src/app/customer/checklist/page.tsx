@@ -5,6 +5,7 @@ import { DashboardShell } from "@/components/shared/DashboardShell";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { CUSTOMER_NAV } from "@/data/customerNav";
+import { engagementApi } from "@/services/engagementApi";
 
 interface ChecklistItem {
   id: string;
@@ -28,23 +29,48 @@ export default function CustomerChecklistPage() {
   const [items, setItems] = useState<ChecklistItem[]>(DEFAULT_CHECKLIST);
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(KEY);
-      if (raw) setItems(JSON.parse(raw) as ChecklistItem[]);
-    } catch {
-      // ignore
-    }
+    let active = true;
+    void (async () => {
+      try {
+        const apiItems = await engagementApi.getChecklist();
+        if (!active) return;
+        const doneMap = new Map(apiItems.map((i) => [i.itemKey, i.completed]));
+        setItems(
+          DEFAULT_CHECKLIST.map((item) => ({
+            ...item,
+            done: doneMap.get(item.id) ?? false,
+          }))
+        );
+      } catch {
+        try {
+          const raw = window.localStorage.getItem(KEY);
+          if (raw && active) setItems(JSON.parse(raw) as ChecklistItem[]);
+        } catch {
+          // ignore
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const toggleItem = (id: string) => {
+  const toggleItem = async (id: string) => {
+    const target = items.find((i) => i.id === id);
+    const nextDone = target ? !target.done : true;
     const next = items.map((item) =>
-      item.id === id ? { ...item, done: !item.done } : item
+      item.id === id ? { ...item, done: nextDone } : item
     );
     setItems(next);
     try {
       window.localStorage.setItem(KEY, JSON.stringify(next));
     } catch {
       // ignore
+    }
+    try {
+      await engagementApi.toggleChecklist(id, nextDone);
+    } catch {
+      // Local fallback already persisted
     }
   };
 
@@ -72,7 +98,7 @@ export default function CustomerChecklistPage() {
               <input
                 type="checkbox"
                 checked={item.done}
-                onChange={() => toggleItem(item.id)}
+                onChange={() => void toggleItem(item.id)}
                 className="mt-1"
               />
               <div>
@@ -88,4 +114,3 @@ export default function CustomerChecklistPage() {
     </DashboardShell>
   );
 }
-

@@ -1,28 +1,59 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { DashboardShell } from "@/components/shared/DashboardShell";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { PROFESSIONAL_NAV } from "@/config/professionalNav";
 import { formatINR, proStore } from "@/data/professionalMock";
+import { transactionApi } from "@/services/transactionApi";
 import { ItemizedQuote, ProfessionalJob } from "@/types/professional";
 
 export default function ProfessionalQuotesPage() {
   const [quotes, setQuotes] = useState<ItemizedQuote[]>([]);
+  const [usingApi, setUsingApi] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const loadData = () => setQuotes(proStore.getQuotes());
-
-  useEffect(() => {
-    loadData();
-    window.addEventListener("llh-pro-store-updated", loadData);
-    return () => window.removeEventListener("llh-pro-store-updated", loadData);
+  const loadLocal = useCallback(() => {
+    setUsingApi(false);
+    setQuotes(proStore.getQuotes());
   }, []);
 
+  const loadData = useCallback(async () => {
+    try {
+      const apiQuotes = await transactionApi.getProfessionalQuotes();
+      setUsingApi(true);
+      setQuotes(
+        apiQuotes.map((q) => ({
+          id: q.id,
+          bookingId: q.bookingId,
+          customerName: q.customerName,
+          serviceName: q.serviceName,
+          locality: "Coimbatore",
+          inspectionCharge: q.inspectionCharge,
+          labourCharge: q.labourCharge,
+          materialCharge: q.materialsCharge,
+          totalAmount: q.totalAmount,
+          workDescription: q.workDescription,
+          status: q.status,
+          createdAt: q.createdAt.split("T")[0],
+        }))
+      );
+    } catch {
+      loadLocal();
+    }
+  }, [loadLocal]);
+
+  useEffect(() => {
+    void loadData();
+    window.addEventListener("llh-pro-store-updated", loadLocal);
+    return () => window.removeEventListener("llh-pro-store-updated", loadLocal);
+  }, [loadData, loadLocal]);
+
   const handleMarkAccepted = (quote: ItemizedQuote) => {
+    if (usingApi) return;
     const nextQuotes = quotes.map((q) =>
       q.id === quote.id ? { ...q, status: "ACCEPTED" as const } : q
     );
@@ -55,6 +86,7 @@ export default function ProfessionalQuotesPage() {
   };
 
   const handleMarkRejected = (id: number) => {
+    if (usingApi) return;
     const next = quotes.map((q) =>
       q.id === id ? { ...q, status: "REJECTED" as const } : q
     );
@@ -129,7 +161,7 @@ export default function ProfessionalQuotesPage() {
             </dl>
 
             <div className="mt-4 flex flex-wrap gap-2">
-              {q.status === "PENDING" && (
+              {q.status === "PENDING" && !usingApi && (
                 <>
                   <Button size="sm" onClick={() => handleMarkAccepted(q)}>
                     Mark Accepted → Create Job
@@ -154,4 +186,3 @@ export default function ProfessionalQuotesPage() {
     </DashboardShell>
   );
 }
-
