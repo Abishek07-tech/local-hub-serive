@@ -13,17 +13,59 @@ import {
   SKILL_OPTIONS,
   proStore,
 } from "@/data/professionalMock";
+import { propertyService } from "@/services/propertyService";
+import { serviceApi } from "@/services/serviceApi";
+import { LocationItem } from "@/types/property";
+import { ServiceItem } from "@/types/service";
 import { ProfessionalProfile } from "@/types/professional";
 
 export default function ProfessionalProfilePage() {
   const [profile, setProfile] = useState<ProfessionalProfile>(DEFAULT_PROFILE);
+  const [apiServices, setApiServices] = useState<ServiceItem[]>([]);
+  const [apiLocations, setApiLocations] = useState<LocationItem[]>([]);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     const sync = () => setProfile(proStore.getProfile());
     sync();
+    let active = true;
+    void (async () => {
+      try {
+        const [myPro, services, locations] = await Promise.all([
+          serviceApi.getMyProfile(),
+          serviceApi.getServices(),
+          propertyService.getLocations(),
+        ]);
+        if (!active) return;
+        setApiServices(services);
+        setApiLocations(locations);
+        setProfile((prev) => ({
+          ...prev,
+          fullName: myPro.fullName || prev.fullName,
+          title: myPro.businessName || prev.title,
+          bio: myPro.bio ?? prev.bio,
+          skills: myPro.services.length > 0 ? myPro.services.map((s) => s.name) : prev.skills,
+          localities:
+            myPro.serviceAreas.length > 0 ? myPro.serviceAreas.map((a) => a.locality) : prev.localities,
+          schedule:
+            myPro.availabilitySlots.length > 0
+              ? myPro.availabilitySlots.map((slot) => ({
+                  day: slot.dayOfWeek,
+                  enabled: slot.available,
+                  startTime: slot.startTime.slice(0, 5),
+                  endTime: slot.endTime.slice(0, 5),
+                }))
+              : prev.schedule,
+        }));
+      } catch {
+        // Keep local proStore profile when backend is offline
+      }
+    })();
     window.addEventListener("llh-pro-store-updated", sync);
-    return () => window.removeEventListener("llh-pro-store-updated", sync);
+    return () => {
+      active = false;
+      window.removeEventListener("llh-pro-store-updated", sync);
+    };
   }, []);
 
   const toggleSkill = (skill: string) => {
@@ -53,10 +95,38 @@ export default function ProfessionalProfilePage() {
     });
   };
 
-  const handleSave = (e: FormEvent) => {
+  const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     proStore.saveProfile(profile);
-    setSavedMsg("Profile, schedule, and availability saved!");
+    try {
+      const serviceIds = apiServices
+        .filter((s) => profile.skills.includes(s.name))
+        .map((s) => s.id);
+      const locationIds = apiLocations
+        .filter((l) => profile.localities.includes(l.locality))
+        .map((l) => l.id);
+
+      await serviceApi.saveProfile({
+        businessName: profile.title || undefined,
+        bio: profile.bio || undefined,
+        experienceYears: 3,
+        business: false,
+        serviceIds,
+        locationIds,
+      });
+
+      await serviceApi.updateAvailability(
+        profile.schedule.map((slot) => ({
+          dayOfWeek: slot.day.toUpperCase(),
+          startTime: slot.startTime.length === 5 ? `${slot.startTime}:00` : slot.startTime,
+          endTime: slot.endTime.length === 5 ? `${slot.endTime}:00` : slot.endTime,
+          available: slot.enabled,
+        }))
+      );
+      setSavedMsg("Profile, schedule, and availability saved to server!");
+    } catch {
+      setSavedMsg("Profile, schedule, and availability saved locally!");
+    }
     setTimeout(() => setSavedMsg(null), 3000);
   };
 
@@ -66,7 +136,7 @@ export default function ProfessionalProfilePage() {
       requiredRole="PROFESSIONAL"
       navItems={PROFESSIONAL_NAV}
     >
-      <form onSubmit={handleSave} className="space-y-6">
+      <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
         {/* Basic Info */}
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-2">

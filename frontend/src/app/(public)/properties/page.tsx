@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CustomerAwareShell } from "@/components/shared/CustomerAwareShell";
 import { propertyService } from "@/services/propertyService";
+import { engagementApi } from "@/services/engagementApi";
 import {
   MOCK_HOMES,
   HomeDetail,
@@ -39,16 +40,39 @@ function PropertiesContent() {
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [savedAlerts, setSavedAlerts] = useState<string[]>([]);
+  const [alertIdByLabel, setAlertIdByLabel] = useState<Record<string, number>>({});
   const [alertSavedMsg, setAlertSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setShortlistedIds(getShortlistedIds());
-    try {
-      const raw = window.localStorage.getItem("llh_saved_alerts");
-      if (raw) setSavedAlerts(JSON.parse(raw) as string[]);
-    } catch {
-      // ignore
-    }
+    void (async () => {
+      try {
+        const apiAlerts = await engagementApi.getAlerts();
+        const labels: string[] = [];
+        const idMap: Record<string, number> = {};
+        for (const a of apiAlerts) {
+          const label = [
+            a.locality || "All Places",
+            !a.purpose || a.purpose === "ALL" ? "Rent & Sale" : a.purpose === "RENT" ? "Rent" : "Sale",
+            a.bedrooms ? `${a.bedrooms} BHK` : "Any BHK",
+            a.furnishing || "Any Furnishing",
+          ].join(" • ");
+          if (!labels.includes(label)) {
+            labels.push(label);
+            idMap[label] = a.id;
+          }
+        }
+        setSavedAlerts(labels);
+        setAlertIdByLabel(idMap);
+      } catch {
+        try {
+          const raw = window.localStorage.getItem("llh_saved_alerts");
+          if (raw) setSavedAlerts(JSON.parse(raw) as string[]);
+        } catch {
+          // ignore
+        }
+      }
+    })();
     void (async () => {
       try {
         const apiListings = await propertyService.searchPublicListings({});
@@ -61,7 +85,7 @@ function PropertiesContent() {
     })();
   }, []);
 
-  const handleSaveAlert = () => {
+  const handleSaveAlert = async () => {
     const label = [
       selectedLocality === "All" ? "All Places" : selectedLocality,
       purposeFilter === "ALL" ? "Rent & Sale" : purposeFilter === "RENT" ? "Rent" : "Sale",
@@ -79,16 +103,42 @@ function PropertiesContent() {
     } catch {
       // ignore
     }
+    try {
+      const created = await engagementApi.createAlert({
+        locality: selectedLocality === "All" ? undefined : selectedLocality,
+        purpose: purposeFilter === "ALL" ? undefined : purposeFilter,
+        bedrooms: bhkFilter === "ALL" ? undefined : Number(bhkFilter),
+        furnishing: furnishingFilter === "ALL" ? undefined : furnishingFilter,
+        maxRent: budgetFilter ? Number(budgetFilter) : undefined,
+        tenantType: tenantTypeFilter || undefined,
+      });
+      setAlertIdByLabel((prev) => ({ ...prev, [label]: created.id }));
+    } catch {
+      // Fallback already persisted in localStorage
+    }
     setAlertSavedMsg(`Saved alert: ${label}`);
   };
 
-  const handleRemoveAlert = (label: string) => {
+  const handleRemoveAlert = async (label: string) => {
     const next = savedAlerts.filter((a) => a !== label);
     setSavedAlerts(next);
     try {
       window.localStorage.setItem("llh_saved_alerts", JSON.stringify(next));
     } catch {
       // ignore
+    }
+    const alertId = alertIdByLabel[label];
+    if (alertId) {
+      setAlertIdByLabel((prev) => {
+        const copy = { ...prev };
+        delete copy[label];
+        return copy;
+      });
+      try {
+        await engagementApi.deleteAlert(alertId);
+      } catch {
+        // Fallback already removed locally
+      }
     }
   };
 
@@ -237,7 +287,7 @@ function PropertiesContent() {
                 🔔 {alert}
                 <button
                   type="button"
-                  onClick={() => handleRemoveAlert(alert)}
+                  onClick={() => void handleRemoveAlert(alert)}
                   className="cursor-pointer text-primary/70 hover:text-primary"
                   aria-label={`Remove alert ${alert}`}
                 >
@@ -246,7 +296,7 @@ function PropertiesContent() {
               </span>
             ))}
           </div>
-          <Button size="sm" variant="outline" onClick={handleSaveAlert}>
+          <Button size="sm" variant="outline" onClick={() => void handleSaveAlert()}>
             🔔 Save Search Alert
           </Button>
         </div>
