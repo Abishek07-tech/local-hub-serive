@@ -9,6 +9,24 @@ on:
 jobs:
   backend-build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: local_hub
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/local_hub
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
     defaults:
       run:
         working-directory: backend
@@ -18,8 +36,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Compile backend
-        run: ./mvnw test-compile
+      - name: Run backend tests
+        run: ./mvnw test
 
   frontend-build:
     runs-on: ubuntu-latest
