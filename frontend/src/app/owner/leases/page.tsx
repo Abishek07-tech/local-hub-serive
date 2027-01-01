@@ -1,11 +1,24 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { DashboardShell } from "@/components/shared/DashboardShell";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { OWNER_NAV } from "@/data/ownerNav";
+import { ownerOpsApi } from "@/services/ownerOpsApi";
 
-const LEASES = [
+interface LeaseViewItem {
+  id: number;
+  tenantName: string;
+  email: string;
+  phone: string;
+  propertyTitle: string;
+  moveInDate: string;
+  leaseDaysLeft: number;
+  depositAmount: number;
+}
+
+const DEFAULT_LEASES: LeaseViewItem[] = [
   {
     id: 1,
     tenantName: "Karthik R",
@@ -29,10 +42,39 @@ const LEASES = [
 ];
 
 export default function OwnerLeasesPage() {
+  const [leases, setLeases] = useState<LeaseViewItem[]>(DEFAULT_LEASES);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const apiLeases = await ownerOpsApi.getLeases();
+        if (!active || apiLeases.length === 0) return;
+        setLeases(
+          apiLeases.map((l) => ({
+            id: l.id,
+            tenantName: l.tenantName,
+            email: l.tenantEmail ?? "—",
+            phone: l.tenantPhone ?? "—",
+            propertyTitle: l.propertyTitle,
+            moveInDate: l.moveInDate,
+            leaseDaysLeft: l.leaseDaysLeft,
+            depositAmount: l.depositAmount,
+          }))
+        );
+      } catch {
+        // Keep DEFAULT_LEASES fallback when backend is offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <DashboardShell title="Lease & Agreement Tracker" requiredRole="OWNER" navItems={OWNER_NAV}>
       <div className="space-y-4">
-        {LEASES.map((l) => (
+        {leases.map((l) => (
           <Card key={l.id} className="p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -55,4 +97,3 @@ export default function OwnerLeasesPage() {
     </DashboardShell>
   );
 }
-

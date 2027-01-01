@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DashboardShell } from "@/components/shared/DashboardShell";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { OWNER_NAV } from "@/data/ownerNav";
+import { ownerOpsApi } from "@/services/ownerOpsApi";
 
 interface TenantPayment {
   id: number;
@@ -16,33 +17,71 @@ interface TenantPayment {
   paidThisMonth: boolean;
 }
 
+const DEFAULT_PAYMENTS: TenantPayment[] = [
+  {
+    id: 1,
+    tenantName: "Karthik R",
+    phone: "+91 98765 43210",
+    propertyTitle: "2BHK Flat in Peelamedu",
+    monthlyAmount: 14000,
+    paidThisMonth: true,
+  },
+  {
+    id: 2,
+    tenantName: "Priya S",
+    phone: "+91 98422 11223",
+    propertyTitle: "1BHK Studio in Saravanampatti",
+    monthlyAmount: 9500,
+    paidThisMonth: false,
+  },
+];
+
 export default function OwnerPaymentsPage() {
-  const [payments, setPayments] = useState<TenantPayment[]>([
-    {
-      id: 1,
-      tenantName: "Karthik R",
-      phone: "+91 98765 43210",
-      propertyTitle: "2BHK Flat in Peelamedu",
-      monthlyAmount: 14000,
-      paidThisMonth: true,
-    },
-    {
-      id: 2,
-      tenantName: "Priya S",
-      phone: "+91 98422 11223",
-      propertyTitle: "1BHK Studio in Saravanampatti",
-      monthlyAmount: 9500,
-      paidThisMonth: false,
-    },
-  ]);
+  const [payments, setPayments] = useState<TenantPayment[]>(DEFAULT_PAYMENTS);
+  const [usingApi, setUsingApi] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const apiPayments = await ownerOpsApi.getPayments();
+        if (!active || apiPayments.length === 0) return;
+        setUsingApi(true);
+        setPayments(
+          apiPayments.map((p) => ({
+            id: p.id,
+            tenantName: p.tenantName,
+            phone: p.tenantPhone ?? "",
+            propertyTitle: p.propertyTitle,
+            monthlyAmount: p.monthlyAmount,
+            paidThisMonth: p.paid,
+          }))
+        );
+      } catch {
+        // Keep DEFAULT_PAYMENTS fallback when backend is offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const collected = payments.filter((p) => p.paidThisMonth).reduce((s, p) => s + p.monthlyAmount, 0);
   const pending = payments.filter((p) => !p.paidThisMonth).reduce((s, p) => s + p.monthlyAmount, 0);
 
-  const togglePayment = (id: number) => {
+  const togglePayment = async (id: number) => {
+    const target = payments.find((p) => p.id === id);
+    const nextPaid = target ? !target.paidThisMonth : true;
     setPayments((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, paidThisMonth: !p.paidThisMonth } : p))
+      prev.map((p) => (p.id === id ? { ...p, paidThisMonth: nextPaid } : p))
     );
+    if (usingApi) {
+      try {
+        await ownerOpsApi.setPaymentPaid(id, nextPaid);
+      } catch {
+        // Optimistic update kept
+      }
+    }
   };
 
   return (
@@ -94,7 +133,7 @@ export default function OwnerPaymentsPage() {
                       Remind (WhatsApp)
                     </a>
                   )}
-                  <Button size="sm" variant="outline" onClick={() => togglePayment(t.id)}>
+                  <Button size="sm" variant="outline" onClick={() => void togglePayment(t.id)}>
                     {t.paidThisMonth ? "Mark Pending" : "Mark Paid"}
                   </Button>
                 </div>
@@ -106,4 +145,3 @@ export default function OwnerPaymentsPage() {
     </DashboardShell>
   );
 }
-

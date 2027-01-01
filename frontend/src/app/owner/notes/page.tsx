@@ -1,12 +1,13 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { DashboardShell } from "@/components/shared/DashboardShell";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { OWNER_NAV } from "@/data/ownerNav";
+import { ownerOpsApi } from "@/services/ownerOpsApi";
 
 export interface OwnerNoteItem {
   id: number;
@@ -30,12 +31,39 @@ export default function OwnerNotesPage() {
       return [];
     }
   });
+  const [usingApi, setUsingApi] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [mediaName, setMediaName] = useState<string | undefined>();
   const [mediaType, setMediaType] = useState<string | undefined>();
   const [mediaUrl, setMediaUrl] = useState<string | undefined>();
   const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const apiNotes = await ownerOpsApi.getNotes();
+        if (!active) return;
+        setUsingApi(true);
+        setNotes(
+          apiNotes.map((n) => ({
+            id: n.id,
+            title: n.title,
+            content: n.content ?? "",
+            mediaName: n.mediaName ?? undefined,
+            mediaType: n.mediaType ?? undefined,
+            createdAt: n.createdAt.split("T")[0],
+          }))
+        );
+      } catch {
+        // Keep localStorage fallback when backend is offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleFileChange = (file?: File) => {
     if (!file) return;
@@ -49,10 +77,11 @@ export default function OwnerNotesPage() {
     }
   };
 
-  const handleAddNote = (e: FormEvent) => {
+  const handleAddNote = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    const newItem: OwnerNoteItem = {
+
+    let newItem: OwnerNoteItem = {
       id: Date.now(),
       title: title.trim(),
       content: content.trim(),
@@ -61,6 +90,24 @@ export default function OwnerNotesPage() {
       mediaUrl,
       createdAt: new Date().toLocaleDateString(),
     };
+
+    try {
+      const saved = await ownerOpsApi.createNote({
+        title: newItem.title,
+        content: newItem.content || undefined,
+        mediaName: newItem.mediaName,
+        mediaType: newItem.mediaType,
+      });
+      setUsingApi(true);
+      newItem = {
+        ...newItem,
+        id: saved.id,
+        createdAt: saved.createdAt.split("T")[0],
+      };
+    } catch {
+      // Fallback persisted to localStorage below
+    }
+
     const updated = [newItem, ...notes];
     setNotes(updated);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
@@ -72,10 +119,17 @@ export default function OwnerNotesPage() {
     setMessage("Note saved! It is now visible on your Overview page.");
   };
 
-  const handleDelete = (id: number) => {
+  const handleDelete = async (id: number) => {
     const updated = notes.filter((n) => n.id !== id);
     setNotes(updated);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    if (usingApi) {
+      try {
+        await ownerOpsApi.deleteNote(id);
+      } catch {
+        // Removed locally
+      }
+    }
   };
 
   return (
@@ -83,7 +137,7 @@ export default function OwnerNotesPage() {
       <Card>
         <h2 className="text-base font-semibold text-foreground">Add Note or Upload Video / File</h2>
         {message && <p className="mt-2 text-sm text-primary">{message}</p>}
-        <form onSubmit={handleAddNote} className="mt-4 space-y-4">
+        <form onSubmit={(e) => void handleAddNote(e)} className="mt-4 space-y-4">
           <Input
             label="Title"
             required
@@ -126,7 +180,7 @@ export default function OwnerNotesPage() {
               <h3 className="text-base font-semibold text-foreground">{n.title}</h3>
               <div className="flex items-center gap-2">
                 <Badge variant="default">{n.createdAt}</Badge>
-                <Button size="sm" variant="ghost" onClick={() => handleDelete(n.id)}>
+                <Button size="sm" variant="ghost" onClick={() => void handleDelete(n.id)}>
                   Delete
                 </Button>
               </div>
@@ -143,4 +197,3 @@ export default function OwnerNotesPage() {
     </DashboardShell>
   );
 }
-
